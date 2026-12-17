@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import '../../application/auth_provider.dart';
@@ -17,15 +19,18 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with SingleTickerProviderStateMixin {
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with TickerProviderStateMixin {
   final _ticketsRepo = LocalTicketsRepository();
   final _mapController = MapController();
   AnimationController? _zoomCtrl;
+  AnimationController? _pulseCtrl;
   Animation<double>? _zoomAnim;
+  Timer? _pinsTimer;
 
   bool _overlaysVisible = true;
   List<SavedGuestTicket> _recentTickets = [];
   List<NgoPublicProfile> _ngos = [];
+  List<MapPinItem> _pins = [];
   NgoPublicProfile? _selectedNgo;
 
   static const _ludhianaCenter = LatLng(30.9010, 75.8573);
@@ -46,17 +51,39 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
       });
   }
 
+  AnimationController _ensurePulseCtrl() {
+    return _pulseCtrl ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    )..repeat();
+  }
+
   @override
   void initState() {
     super.initState();
     _ensureZoomCtrl();
+    _ensurePulseCtrl();
     _loadInitial();
+    _loadPins();
+    _pinsTimer = Timer.periodic(const Duration(seconds: 5), (_) => _loadPins());
   }
 
   @override
   void dispose() {
+    _pinsTimer?.cancel();
     _zoomCtrl?.dispose();
+    _pulseCtrl?.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadPins() async {
+    try {
+      final resp = await ref.read(dioProvider).get('/v1/public/pins');
+      final list = (resp.data['pins'] as List)
+          .map((e) => MapPinItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      if (mounted) setState(() => _pins = list);
+    } catch (_) {}
   }
 
   void _setOverlaysVisible(bool visible) {
@@ -128,6 +155,208 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
     if (_ngoCoords.containsKey(ngo.partyId)) return _ngoCoords[ngo.partyId]!;
     final offset = (index + 1) * 0.008;
     return LatLng(_ludhianaCenter.latitude + offset, _ludhianaCenter.longitude - offset);
+  }
+
+  void _openDropPinSheet({LatLng? atPoint}) {
+    String pinType = 'FREE_FOOD';
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    LatLng target = atPoint ?? _ludhianaCenter;
+    bool saving = false;
+
+    const types = [
+      ('NEED_HELP', 'Need Help', Icons.sos_rounded, AppColors.needPrimary),
+      ('FREE_FOOD', 'Free Food', Icons.restaurant_rounded, Color(0xFFD97706)),
+      ('FREE_SHELTER', 'Free Shelter', Icons.night_shelter_rounded, AppColors.info),
+      ('ITEM_AVAILABLE', 'Items Available', Icons.volunteer_activism_rounded, AppColors.helpPrimary),
+      ('HAZARD', 'Hazard', Icons.warning_amber_rounded, AppColors.danger),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => _GlassSheet(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Pin Live Info on Map',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.navy),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        try {
+                          var perm = await Geolocator.checkPermission();
+                          if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+                          if (perm == LocationPermission.deniedForever) return;
+                          final pos = await Geolocator.getCurrentPosition();
+                          setSheetState(() => target = LatLng(pos.latitude, pos.longitude));
+                        } catch (_) {}
+                      },
+                      icon: const Icon(Icons.my_location_rounded, size: 16),
+                      label: const Text('Use GPS'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: types.map((t) {
+                    final selected = pinType == t.$1;
+                    return ChoiceChip(
+                      avatar: Icon(t.$3, size: 16, color: selected ? Colors.white : t.$4),
+                      label: Text(t.$2),
+                      selected: selected,
+                      selectedColor: t.$4,
+                      labelStyle: TextStyle(
+                        color: selected ? Colors.white : AppColors.navy,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      onSelected: (_) => setSheetState(() => pinType = t.$1),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Short Title',
+                    hintText: 'e.g. Free hot food near Bus Stand / Need 2 blankets',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Details (optional)',
+                    hintText: 'e.g. Serving till 11 PM, 50 plates left',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Pin location: ${target.latitude.toStringAsFixed(4)}, ${target.longitude.toStringAsFixed(4)} (long-press map to pick)',
+                  style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final title = titleCtrl.text.trim();
+                          if (title.isEmpty) return;
+                          setSheetState(() => saving = true);
+                          try {
+                            await ref.read(dioProvider).post('/v1/public/pins', data: {
+                              'pin_type': pinType,
+                              'title': title,
+                              'description': descCtrl.text.trim(),
+                              'lat': target.latitude,
+                              'lon': target.longitude,
+                            });
+                            await _loadPins();
+                            _mapController.move(target, 14.0);
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                          } catch (_) {
+                            setSheetState(() => saving = false);
+                          }
+                        },
+                  icon: const Icon(Icons.push_pin_rounded),
+                  label: Text(saving ? 'Posting Pin...' : 'Drop Live Pin'),
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openPinDetailSheet(MapPinItem pin) {
+    final style = _pinStyle(pin.pinType);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _GlassSheet(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: style.$2.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(style.$1, color: style.$2, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        style.$3,
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: style.$2),
+                      ),
+                      Text(
+                        pin.title,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (pin.description.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(pin.description, style: const TextStyle(fontSize: 13, color: AppColors.slate)),
+            ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await ref.read(dioProvider).post('/v1/public/pins/${pin.pinId}/resolve', data: {});
+                      await _loadPins();
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: const Text('Mark Cleared / Helped'),
+                  ),
+                ),
+                if (pin.pinType == 'NEED_HELP') ...[
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      context.go('/need-help');
+                    },
+                    style: FilledButton.styleFrom(backgroundColor: AppColors.needPrimary),
+                    child: const Text('Respond'),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _openLookupSheet() {
@@ -331,6 +560,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
               initialCenter: _ludhianaCenter,
               initialZoom: 12.8,
               onTap: (_, _) => _setOverlaysVisible(!_overlaysVisible),
+              onLongPress: (_, pt) => _openDropPinSheet(atPoint: pt),
             ),
             children: [
               TileLayer(
@@ -349,42 +579,51 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                 ],
               ),
               MarkerLayer(
-                markers: List.generate(_ngos.length, (i) {
-                  final ngo = _ngos[i];
-                  final pt = _coordForNgo(ngo, i);
-                  final isSelected = selected?.partyId == ngo.partyId;
-                  return Marker(
-                    point: pt,
-                    width: isSelected ? 54 : 42,
-                    height: isSelected ? 54 : 42,
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() => _selectedNgo = ngo);
-                        _mapController.move(pt, 13.6);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        decoration: BoxDecoration(
-                          color: isSelected ? AppColors.needPrimary : AppColors.ngoPrimary,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: isSelected ? 3 : 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.apartment_rounded,
-                          color: Colors.white,
-                          size: isSelected ? 24 : 18,
+                markers: [
+                  ...List.generate(_ngos.length, (i) {
+                    final ngo = _ngos[i];
+                    final pt = _coordForNgo(ngo, i);
+                    final isSelected = selected?.partyId == ngo.partyId;
+                    return Marker(
+                      point: pt,
+                      width: isSelected ? 54 : 42,
+                      height: isSelected ? 54 : 42,
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() => _selectedNgo = ngo);
+                          _mapController.move(pt, 13.6);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          decoration: BoxDecoration(
+                            color: isSelected ? AppColors.needPrimary : AppColors.ngoPrimary,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: isSelected ? 3 : 2),
+                          ),
+                          child: Icon(
+                            Icons.apartment_rounded,
+                            color: Colors.white,
+                            size: isSelected ? 24 : 18,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }),
+                    );
+                  }),
+                  ..._pins.map((pin) {
+                    return Marker(
+                      point: LatLng(pin.lat, pin.lon),
+                      width: 60,
+                      height: 60,
+                      child: GestureDetector(
+                        onTap: () => _openPinDetailSheet(pin),
+                        child: _AnimatedPinAvatar(
+                          pinType: pin.pinType,
+                          pulse: _ensurePulseCtrl(),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
               ),
             ],
           ),
@@ -796,6 +1035,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                                         child: Row(
                                           children: [
                                             _MiniChip(
+                                              icon: Icons.add_location_alt_rounded,
+                                              label: 'Pin on Map',
+                                              onTap: () => _openDropPinSheet(atPoint: _mapController.camera.center),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            _MiniChip(
                                               icon: Icons.my_location_rounded,
                                               label: 'Track ID',
                                               onTap: _openLookupSheet,
@@ -940,6 +1185,68 @@ class _GlassSheet extends StatelessWidget {
         ],
       ),
       child: child,
+    );
+  }
+}
+
+(IconData, Color, String, bool) _pinStyle(String pinType) {
+  switch (pinType) {
+    case 'NEED_HELP':
+      return (Icons.sos_rounded, AppColors.needPrimary, 'NEED HELP HERE', true);
+    case 'FREE_FOOD':
+      return (Icons.restaurant_rounded, const Color(0xFFD97706), 'FREE FOOD SERVING', false);
+    case 'FREE_SHELTER':
+      return (Icons.night_shelter_rounded, AppColors.info, 'FREE SHELTER', false);
+    case 'ITEM_AVAILABLE':
+      return (Icons.volunteer_activism_rounded, AppColors.helpPrimary, 'ITEMS AVAILABLE', false);
+    case 'HAZARD':
+      return (Icons.warning_amber_rounded, AppColors.danger, 'HAZARD ALERT', true);
+    default:
+      return (Icons.place_rounded, AppColors.navy, pinType, false);
+  }
+}
+
+class _AnimatedPinAvatar extends StatelessWidget {
+  final String pinType;
+  final Animation<double> pulse;
+
+  const _AnimatedPinAvatar({required this.pinType, required this.pulse});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _pinStyle(pinType);
+    final color = style.$2;
+    final shouldPulse = style.$4;
+
+    return AnimatedBuilder(
+      animation: pulse,
+      builder: (context, _) {
+        final t = pulse.value;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            if (shouldPulse)
+              Container(
+                width: 32 + 26 * t,
+                height: 32 + 26 * t,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color.withValues(alpha: (1 - t) * 0.35),
+                ),
+              ),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2.5),
+              ),
+              child: Icon(style.$1, color: Colors.white, size: 19),
+            ),
+          ],
+        );
+      },
     );
   }
 }

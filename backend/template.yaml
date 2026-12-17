@@ -58,6 +58,7 @@ Globals:
         OFFERS_TABLE: !Ref OffersTable
         EVENTS_TABLE: !Ref EventsTable
         CAMPAIGNS_TABLE: !Ref CampaignsTable
+        PINS_TABLE: !Ref PinsTable
         PLEDGES_TABLE: !Ref PledgesTable
         PHONE_HASH_SALT_PARAM: !Ref PhoneHashSaltParam
         PHONE_BRIDGE_API_KEY_PARAM: !Ref PhoneBridgeApiKeyParam
@@ -212,6 +213,26 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  PinsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-pins-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expires_at_epoch
+        Enabled: true
+      AttributeDefinitions:
+        - AttributeName: pin_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pin_id
+          KeyType: HASH
       Tags:
         - Key: project
           Value: winter-helpline
@@ -1203,6 +1224,42 @@ Resources:
             ApiId: !Ref WinterHttpApi
             Path: /v1/public/ngos/{id}
             Method: GET
+
+  MapPinsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-map-pins-${Stage}
+      RetentionInDays: 7
+
+  MapPinsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: MapPinsLogGroup
+    Properties:
+      FunctionName: !Sub wh-map-pins-${Stage}
+      CodeUri: functions/map_pins/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PinsTable
+      Events:
+        ListPins:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/pins
+            Method: GET
+        CreatePin:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/pins
+            Method: POST
+        ResolvePin:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/pins/{id}/resolve
+            Method: POST
 
   PurgeLogGroup:
     Type: AWS::Logs::LogGroup

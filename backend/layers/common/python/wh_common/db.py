@@ -43,3 +43,7 @@ def campaigns_table():
 
 def pledges_table():
     return _resource().Table(get_env("PLEDGES_TABLE", "wh-pledges-dev"))
+
+
+def pins_table():
+    return _resource().Table(get_env("PINS_TABLE", "wh-pins-dev"))

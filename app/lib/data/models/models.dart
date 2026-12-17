@@ -171,3 +171,36 @@ class OfferItem {
         status: (j['status'] ?? 'OPEN') as String,
       );
 }
+
+class MapPinItem {
+  final String pinId;
+  final String pinType;
+  final String title;
+  final String description;
+  final double lat;
+  final double lon;
+  final String createdAt;
+  final bool demo;
+
+  const MapPinItem({
+    required this.pinId,
+    required this.pinType,
+    required this.title,
+    required this.description,
+    required this.lat,
+    required this.lon,
+    required this.createdAt,
+    this.demo = false,
+  });
+
+  factory MapPinItem.fromJson(Map<String, dynamic> j) => MapPinItem(
+        pinId: (j['pin_id'] ?? '') as String,
+        pinType: (j['pin_type'] ?? 'NEED_HELP') as String,
+        title: (j['title'] ?? '') as String,
+        description: (j['description'] ?? '') as String,
+        lat: (j['lat'] as num).toDouble(),
+        lon: (j['lon'] as num).toDouble(),
+        createdAt: (j['created_at'] ?? '') as String,
+        demo: j['demo'] == true,
+      );
+}
