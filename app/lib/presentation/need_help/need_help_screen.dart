@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../../application/auth_provider.dart';
 import '../../data/models/models.dart';
 import '../common_widgets/widgets.dart';
+import 'file_bytes_stub.dart' if (dart.library.io) 'file_bytes_io.dart';
 
 class NeedHelpScreen extends ConsumerStatefulWidget {
   const NeedHelpScreen({super.key});
@@ -105,11 +106,16 @@ class _NeedHelpScreenState extends ConsumerState<NeedHelpScreen> {
           'content_type': 'audio/m4a',
         });
         final uploadUrl = pre.data['upload_url'] as String;
-        final bytes = await MultipartFile.fromFile(_recordedPath!);
+        final bytes = await readFileBytes(_recordedPath!);
         await Dio().put(
           uploadUrl,
-          data: bytes.finalize(),
-          options: Options(headers: {'Content-Type': 'audio/m4a'}),
+          data: bytes,
+          options: Options(
+            headers: {
+              'Content-Type': 'audio/m4a',
+              Headers.contentLengthHeader: bytes.length,
+            },
+          ),
         );
       }
 
