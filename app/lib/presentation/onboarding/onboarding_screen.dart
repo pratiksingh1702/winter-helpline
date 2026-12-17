@@ -1,8 +1,12 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import '../../application/auth_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../data/models/models.dart';
 import '../../data/repositories/local_tickets_repository.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -13,431 +17,786 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-  final _lookupIdCtrl = TextEditingController();
-  final _lookupTokenCtrl = TextEditingController();
   final _ticketsRepo = LocalTicketsRepository();
+  final _mapController = MapController();
 
-  String? _error;
-  bool _signingIn = false;
-  bool _showLookup = false;
+  bool _overlaysVisible = true;
   List<SavedGuestTicket> _recentTickets = [];
+  List<NgoPublicProfile> _ngos = [];
+  NgoPublicProfile? _selectedNgo;
+
+  static const _ludhianaCenter = LatLng(30.9010, 75.8573);
+  static const _ngoCoords = <String, LatLng>{
+    'DEMO_NGO_SEVA_BUSSTAND': LatLng(30.8985, 75.8460),
+    'DEMO_NGO_RAHAT_CLOCKTOWER': LatLng(30.9110, 75.8535),
+    'DEMO_NGO_MODELTOWN': LatLng(30.8852, 75.8435),
+  };
 
   @override
   void initState() {
     super.initState();
-    _loadRecentTickets();
+    _loadInitial();
   }
 
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    _lookupIdCtrl.dispose();
-    _lookupTokenCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadRecentTickets() async {
-    final items = await _ticketsRepo.list();
-    if (mounted) setState(() => _recentTickets = items);
-  }
-
-  Future<void> _login() async {
-    setState(() {
-      _signingIn = true;
-      _error = null;
-    });
+  Future<void> _loadInitial() async {
+    final tickets = await _ticketsRepo.list();
+    if (mounted) setState(() => _recentTickets = tickets);
     try {
-      await ref.read(authProvider.notifier).signIn(_emailCtrl.text, _passCtrl.text);
-    } catch (e) {
-      setState(() => _error = 'Sign-in failed. Check email/password.');
-    } finally {
-      if (mounted) setState(() => _signingIn = false);
+      final resp = await ref.read(dioProvider).get('/v1/public/ngos');
+      final list = (resp.data['ngos'] as List)
+          .map((e) => NgoPublicProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      if (mounted && list.isNotEmpty) {
+        setState(() {
+          _ngos = list;
+          _selectedNgo ??= list.first;
+        });
+      }
+    } catch (_) {
+      // Fallback preview NGOs if offline
+      if (mounted && _ngos.isEmpty) {
+        setState(() {
+          _ngos = const [
+            NgoPublicProfile(
+              partyId: 'DEMO_NGO_SEVA_BUSSTAND',
+              name: 'Demo Seva Trust (fictional)',
+              needsServed: ['SHELTER', 'BLANKET', 'FOOD'],
+              available: true,
+              serviceRadiusKm: 10,
+              scoreComponents: {'n': 0, 'insufficient_data': true},
+              demo: true,
+            ),
+            NgoPublicProfile(
+              partyId: 'DEMO_NGO_RAHAT_CLOCKTOWER',
+              name: 'Demo Rahat Foundation (fictional)',
+              needsServed: ['SHELTER', 'BLANKET', 'CLOTHING'],
+              available: true,
+              serviceRadiusKm: 12,
+              scoreComponents: {'n': 0, 'insufficient_data': true},
+              demo: true,
+            ),
+            NgoPublicProfile(
+              partyId: 'DEMO_NGO_MODELTOWN',
+              name: 'Demo Model Town Care (fictional)',
+              needsServed: ['BLANKET', 'FOOD', 'HEATING_FUEL'],
+              available: true,
+              serviceRadiusKm: 8,
+              scoreComponents: {'n': 0, 'insufficient_data': true},
+              demo: true,
+            ),
+          ];
+          _selectedNgo ??= _ngos.first;
+        });
+      }
     }
   }
 
-  void _openLookupTicket() {
-    final id = _lookupIdCtrl.text.trim();
-    final tok = _lookupTokenCtrl.text.trim();
-    if (id.isEmpty || tok.isEmpty) return;
-    context.go('/ticket/$id?token=${Uri.encodeComponent(tok)}');
+  LatLng _coordForNgo(NgoPublicProfile ngo, int index) {
+    if (_ngoCoords.containsKey(ngo.partyId)) return _ngoCoords[ngo.partyId]!;
+    final offset = (index + 1) * 0.008;
+    return LatLng(_ludhianaCenter.latitude + offset, _ludhianaCenter.longitude - offset);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final auth = ref.watch(authProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.needSoft,
-                borderRadius: BorderRadius.circular(10),
+  void _openLookupSheet() {
+    final idCtrl = TextEditingController();
+    final tokCtrl = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _GlassSheet(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Track Request by ID',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.navy),
               ),
-              child: const Icon(Icons.night_shelter_rounded, color: AppColors.needPrimary, size: 20),
-            ),
-            const SizedBox(width: 10),
-            const Text('Winter Helpline'),
-          ],
+              const SizedBox(height: 12),
+              TextField(controller: idCtrl, decoration: const InputDecoration(labelText: 'Ticket ID')),
+              const SizedBox(height: 10),
+              TextField(controller: tokCtrl, decoration: const InputDecoration(labelText: 'Tracking Token')),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () {
+                  final id = idCtrl.text.trim();
+                  final tok = tokCtrl.text.trim();
+                  if (id.isEmpty || tok.isEmpty) return;
+                  Navigator.of(ctx).pop();
+                  context.go('/ticket/$id?token=${Uri.encodeComponent(tok)}');
+                },
+                icon: const Icon(Icons.my_location_rounded),
+                label: const Text('Track Live'),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          if (auth.isAuthenticated)
-            TextButton.icon(
-              onPressed: () => ref.read(authProvider.notifier).signOut(),
-              icon: const Icon(Icons.logout, size: 18),
-              label: const Text('Sign Out'),
-            ),
-        ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: RefreshIndicator(
-            onRefresh: _loadRecentTickets,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-              children: [
-                // Hero header
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.navy, Color(0xFF1E3A5F)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          '10-MINUTE RESPONSE TARGET • NO LOGIN NEEDED',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Help someone stay warm tonight',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          height: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Choose whether you need urgent winter aid or want to donate blankets, food, or shelter.',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 13,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
+    );
+  }
 
-                // Two clear primary role cards
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final wide = constraints.maxWidth >= 460;
-                    final needCard = _RoleActionCard(
-                      title: 'I Need Help',
-                      subtitle: 'Request blankets, shelter, or warm food in seconds by voice or text.',
-                      ctaLabel: 'Request Help',
-                      icon: Icons.sos_rounded,
-                      accent: AppColors.needPrimary,
-                      surface: AppColors.needSoft,
-                      onTap: () => context.go('/need-help'),
-                    );
-                    final helpCard = _RoleActionCard(
-                      title: 'I Want to Help',
-                      subtitle: 'Donate blankets, warm clothes, food, or volunteer with a local NGO.',
-                      ctaLabel: 'Offer Help',
-                      icon: Icons.volunteer_activism_rounded,
-                      accent: AppColors.helpPrimary,
-                      surface: AppColors.helpSoft,
-                      onTap: () => context.go('/offer-help'),
-                    );
-                    if (wide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: needCard),
-                          const SizedBox(width: 12),
-                          Expanded(child: helpCard),
-                        ],
-                      );
-                    }
-                    return Column(
+  void _openStaffAuthSheet() {
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    String? error;
+    bool signingIn = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final auth = ref.watch(authProvider);
+          return _GlassSheet(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: auth.isAuthenticated
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        needCard,
-                        const SizedBox(height: 12),
-                        helpCard,
-                      ],
-                    );
-                  },
-                ),
-
-                const SizedBox(height: 20),
-
-                // Active Request Tracking Section
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Track Your Request',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => setState(() => _showLookup = !_showLookup),
-                      icon: Icon(_showLookup ? Icons.close : Icons.search, size: 16),
-                      label: Text(_showLookup ? 'Hide' : 'Enter ID'),
-                    ),
-                  ],
-                ),
-                if (_showLookup) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            controller: _lookupIdCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Ticket ID',
-                              hintText: 'e.g. 01MA...',
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _lookupTokenCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Tracking Token',
-                              hintText: 'Provided when you submitted',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: _openLookupTicket,
-                            icon: const Icon(Icons.my_location_rounded),
-                            label: const Text('Track on Map'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-
-                if (_recentTickets.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: AppColors.infoSoft,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: const Icon(Icons.location_searching_rounded, color: AppColors.info),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Text(
-                              'No recent requests on this device. Once you submit a request, live map tracking will appear right here.',
-                              style: TextStyle(fontSize: 13, color: AppColors.slate),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  ..._recentTickets.map(
-                    (t) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Card(
-                        child: ListTile(
-                          leading: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.needSoft,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.pin_drop_rounded, color: AppColors.needPrimary),
-                          ),
-                          title: Text(
-                            t.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                          ),
-                          subtitle: Text(
-                            'ID: ${t.ticketId.length > 10 ? '${t.ticketId.substring(0, 10)}…' : t.ticketId}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.muted),
-                          ),
-                          trailing: FilledButton.tonal(
-                            onPressed: () => context.go(
-                              '/ticket/${t.ticketId}?token=${Uri.encodeComponent(t.token)}',
-                            ),
-                            child: const Text('Track Live'),
-                          ),
-                          onTap: () => context.go(
-                            '/ticket/${t.ticketId}?token=${Uri.encodeComponent(t.token)}',
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 16),
-
-                // Community links
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => context.go('/campaigns'),
-                        icon: const Icon(Icons.campaign_rounded),
-                        label: const Text('Campaigns'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () => context.go('/ngos'),
-                        icon: const Icon(Icons.verified_user_rounded),
-                        label: const Text('NGO Transparency'),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 20),
-
-                // Staff / NGO Sign In — cleanly separated
-                if (auth.isAuthenticated)
-                  Card(
-                    color: AppColors.ngoSoft,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.verified_rounded, color: AppColors.ngoPrimary),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  auth.email != null ? 'Signed in as ${auth.email}' : 'Loading profile...',
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
-                                ),
+                        Row(
+                          children: [
+                            const Icon(Icons.verified_rounded, color: AppColors.ngoPrimary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                auth.email ?? 'Signed in',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                               ),
-                            ],
-                          ),
-                          if (auth.groups.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Role: ${auth.groups.join(", ")}',
-                              style: const TextStyle(fontSize: 12, color: AppColors.slate),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await ref.read(authProvider.notifier).signOut();
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                              },
+                              child: const Text('Sign Out'),
                             ),
                           ],
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: [
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                context.go('/ngo');
+                              },
+                              icon: const Icon(Icons.apartment_rounded),
+                              label: const Text('NGO Dashboard'),
+                              style: FilledButton.styleFrom(backgroundColor: AppColors.ngoPrimary),
+                            ),
+                            if (auth.isOperator)
                               FilledButton.icon(
-                                onPressed: () => context.go('/ngo'),
-                                icon: const Icon(Icons.apartment_rounded),
-                                label: const Text('NGO Dashboard'),
-                                style: FilledButton.styleFrom(backgroundColor: AppColors.ngoPrimary),
+                                onPressed: () {
+                                  Navigator.of(ctx).pop();
+                                  context.go('/operator');
+                                },
+                                icon: const Icon(Icons.support_agent_rounded),
+                                label: const Text('Operator Console'),
+                                style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
                               ),
-                              if (auth.isOperator)
-                                FilledButton.icon(
-                                  onPressed: () => context.go('/operator'),
-                                  icon: const Icon(Icons.support_agent_rounded),
-                                  label: const Text('Operator Console'),
-                                  style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  Card(
-                    child: ExpansionTile(
-                      leading: const Icon(Icons.admin_panel_settings_outlined, color: AppColors.slate),
-                      title: const Text(
-                        'NGO & Operator Sign In',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                      ),
-                      subtitle: const Text(
-                        'For verified partner NGOs and helpline operators',
-                        style: TextStyle(fontSize: 12, color: AppColors.muted),
-                      ),
-                      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const Text(
+                          'NGO & Operator Sign In',
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.navy),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'For verified partner NGOs and helpline operators',
+                          style: TextStyle(fontSize: 12, color: AppColors.muted),
+                        ),
+                        const SizedBox(height: 12),
                         TextField(
-                          controller: _emailCtrl,
+                          controller: emailCtrl,
                           keyboardType: TextInputType.emailAddress,
                           decoration: const InputDecoration(labelText: 'Email'),
                         ),
                         const SizedBox(height: 10),
                         TextField(
-                          controller: _passCtrl,
+                          controller: passCtrl,
                           obscureText: true,
                           decoration: const InputDecoration(labelText: 'Password'),
                         ),
-                        if (_error != null) ...[
+                        if (error != null) ...[
                           const SizedBox(height: 8),
-                          Text(_error!, style: const TextStyle(color: AppColors.danger, fontSize: 13)),
+                          Text(error!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
                         ],
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: _signingIn ? null : _login,
-                            style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                            child: _signingIn
-                                ? const SizedBox(
-                                    height: 18,
-                                    width: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Text('Sign In'),
+                        const SizedBox(height: 14),
+                        FilledButton(
+                          onPressed: signingIn
+                              ? null
+                              : () async {
+                                  setSheetState(() {
+                                    signingIn = true;
+                                    error = null;
+                                  });
+                                  try {
+                                    await ref
+                                        .read(authProvider.notifier)
+                                        .signIn(emailCtrl.text, passCtrl.text);
+                                    if (ctx.mounted) Navigator.of(ctx).pop();
+                                  } catch (_) {
+                                    setSheetState(() => error = 'Sign-in failed. Check email/password.');
+                                  } finally {
+                                    if (ctx.mounted) setSheetState(() => signingIn = false);
+                                  }
+                                },
+                          style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
+                          child: signingIn
+                              ? const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Text('Sign In'),
+                        ),
+                      ],
+                    ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    final selected = _selectedNgo;
+
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 1. Full-bleed live vector-style map underneath everything
+          FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: _ludhianaCenter,
+              initialZoom: 12.8,
+              onTap: (_, _) {
+                setState(() => _overlaysVisible = !_overlaysVisible);
+              },
+            ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+                subdomains: const ['a', 'b', 'c', 'd'],
+                userAgentPackageName: 'org.winterhelpline.app',
+              ),
+              CircleLayer(
+                circles: [
+                  CircleMarker(
+                    point: _ludhianaCenter,
+                    radius: 80,
+                    color: AppColors.ngoPrimary.withValues(alpha: 0.06),
+                    borderColor: AppColors.ngoPrimary.withValues(alpha: 0.2),
+                    borderStrokeWidth: 1,
+                  ),
+                ],
+              ),
+              MarkerLayer(
+                markers: List.generate(_ngos.length, (i) {
+                  final ngo = _ngos[i];
+                  final pt = _coordForNgo(ngo, i);
+                  final isSelected = selected?.partyId == ngo.partyId;
+                  return Marker(
+                    point: pt,
+                    width: isSelected ? 54 : 42,
+                    height: isSelected ? 54 : 42,
+                    child: GestureDetector(
+                      onTap: () {
+                        setState(() => _selectedNgo = ngo);
+                        _mapController.move(pt, 13.6);
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        decoration: BoxDecoration(
+                          color: isSelected ? AppColors.needPrimary : AppColors.ngoPrimary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: isSelected ? 3 : 2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.2),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.apartment_rounded,
+                          color: Colors.white,
+                          size: isSelected ? 24 : 18,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ],
+          ),
+
+          // 2. Top soft fade gradient
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 170,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 260),
+                opacity: _overlaysVisible ? 1 : 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.94),
+                        Colors.white.withValues(alpha: 0.55),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 3. Bottom soft fade gradient
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: 230,
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 260),
+                opacity: _overlaysVisible ? 1 : 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.96),
+                        Colors.white.withValues(alpha: 0.65),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 4. Floating Top Header + Hero NGO Pill (animates off when map is tapped)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedSlide(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        offset: _overlaysVisible ? Offset.zero : const Offset(0, -1.6),
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 220),
+                          opacity: _overlaysVisible ? 1 : 0,
+                          child: Row(
+                            children: [
+                              _GlassPill(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(5),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.needSoft,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Icon(
+                                        Icons.night_shelter_rounded,
+                                        color: AppColors.needPrimary,
+                                        size: 16,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text(
+                                      'Winter Helpline',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              if (_ngos.isNotEmpty)
+                                _GlassPill(
+                                  onTap: () => setState(() => _overlaysVisible = false),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 7,
+                                        height: 7,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.success,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        '${_ngos.length} NGOs',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.navy,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              const SizedBox(width: 8),
+                              _GlassPill(
+                                onTap: _openStaffAuthSheet,
+                                child: Icon(
+                                  auth.isAuthenticated ? Icons.verified_user_rounded : Icons.person_outline_rounded,
+                                  size: 18,
+                                  color: auth.isAuthenticated ? AppColors.ngoPrimary : AppColors.navy,
+                                ),
+                              ),
+                            ],
                           ),
+                        ),
+                      ),
+
+                      // Top Hero NGO Pill — stays accessible on pin tap or normal view, opens profile via Hero!
+                      if (selected != null) ...[
+                        const SizedBox(height: 10),
+                        AnimatedOpacity(
+                          duration: const Duration(milliseconds: 240),
+                          opacity: 1,
+                          child: GestureDetector(
+                            onTap: () => context.push('/ngos/${selected.partyId}', extra: selected),
+                            child: Hero(
+                              tag: 'ngo_hero_${selected.partyId}',
+                              child: Material(
+                                color: Colors.transparent,
+                                child: _GlassPill(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.ngoSoft,
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: const Icon(
+                                          Icons.apartment_rounded,
+                                          color: AppColors.ngoPrimary,
+                                          size: 18,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              selected.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 13,
+                                                color: AppColors.navy,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${selected.needsServed.take(3).join(" • ")} • Tap for NGO profile',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 20),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 5. Floating "Show Menu" pill when overlays are hidden
+          if (!_overlaysVisible)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 20),
+                  child: _GlassPill(
+                    onTap: () => setState(() => _overlaysVisible = true),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.layers_rounded, size: 18, color: AppColors.navy),
+                        SizedBox(width: 8),
+                        Text(
+                          'Show Controls',
+                          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.navy),
                         ),
                       ],
                     ),
                   ),
-              ],
+                ),
+              ),
+            ),
+
+          // 6. Floating Bottom Chat-Box Composer (animates off when map is tapped)
+          SafeArea(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: AnimatedSlide(
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  offset: _overlaysVisible ? Offset.zero : const Offset(0, 1.4),
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 220),
+                    opacity: _overlaysVisible ? 1 : 0,
+                    child: IgnorePointer(
+                      ignoring: !_overlaysVisible,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Active Request Floating Pill (if saved on device)
+                            if (_recentTickets.isNotEmpty) ...[
+                              _GlassPill(
+                                onTap: () {
+                                  final t = _recentTickets.first;
+                                  context.go('/ticket/${t.ticketId}?token=${Uri.encodeComponent(t.token)}');
+                                },
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.needPrimary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Active: ${_recentTickets.first.label}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                          color: AppColors.navy,
+                                        ),
+                                      ),
+                                    ),
+                                    const Text(
+                                      'Track Live →',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                        color: AppColors.needPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+
+                            // Frosted Chat-Box Action Composer
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(26),
+                              child: BackdropFilter(
+                                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.88),
+                                    borderRadius: BorderRadius.circular(26),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppColors.navy.withValues(alpha: 0.10),
+                                        blurRadius: 24,
+                                        offset: const Offset(0, 8),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: FilledButton.icon(
+                                              onPressed: () => context.go('/need-help'),
+                                              icon: const Icon(Icons.sos_rounded, size: 18),
+                                              label: const Text('I Need Help'),
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor: AppColors.needPrimary,
+                                                padding: const EdgeInsets.symmetric(vertical: 15),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(18),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: FilledButton.icon(
+                                              onPressed: () => context.go('/offer-help'),
+                                              icon: const Icon(Icons.volunteer_activism_rounded, size: 18),
+                                              label: const Text('I Want to Help'),
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor: AppColors.helpPrimary,
+                                                padding: const EdgeInsets.symmetric(vertical: 15),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius: BorderRadius.circular(18),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          children: [
+                                            _MiniChip(
+                                              icon: Icons.my_location_rounded,
+                                              label: 'Track ID',
+                                              onTap: _openLookupSheet,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            _MiniChip(
+                                              icon: Icons.campaign_rounded,
+                                              label: 'Campaigns',
+                                              onTap: () => context.go('/campaigns'),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            _MiniChip(
+                                              icon: Icons.verified_user_rounded,
+                                              label: 'NGOs',
+                                              onTap: () => context.go('/ngos'),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            _MiniChip(
+                                              icon: auth.isAuthenticated
+                                                  ? Icons.dashboard_rounded
+                                                  : Icons.lock_open_rounded,
+                                              label: auth.isAuthenticated ? 'Dashboard' : 'Staff Sign In',
+                                              onTap: _openStaffAuthSheet,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlassPill extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  const _GlassPill({
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        child: Material(
+          color: Colors.white.withValues(alpha: 0.86),
+          borderRadius: BorderRadius.circular(999),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              padding: padding,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.navy.withValues(alpha: 0.08),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: child,
             ),
           ),
         ),
@@ -446,95 +805,61 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 }
 
-class _RoleActionCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String ctaLabel;
+class _MiniChip extends StatelessWidget {
   final IconData icon;
-  final Color accent;
-  final Color surface;
+  final String label;
   final VoidCallback onTap;
 
-  const _RoleActionCard({
-    required this.title,
-    required this.subtitle,
-    required this.ctaLabel,
-    required this.icon,
-    required this.accent,
-    required this.surface,
-    required this.onTap,
-  });
+  const _MiniChip({required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: surface,
-      borderRadius: BorderRadius.circular(20),
+      color: AppColors.bg,
+      borderRadius: BorderRadius.circular(999),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: accent.withValues(alpha: 0.3)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(icon, color: accent, size: 28),
-              ),
-              const SizedBox(height: 14),
+              Icon(icon, size: 15, color: AppColors.slate),
+              const SizedBox(width: 6),
               Text(
-                title,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.navy,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.slate,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      ctaLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 16),
-                  ],
-                ),
+                label,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.navy),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GlassSheet extends StatelessWidget {
+  final Widget child;
+  const _GlassSheet({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: child,
     );
   }
 }

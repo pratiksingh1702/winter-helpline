@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../application/auth_provider.dart';
+import '../../data/models/models.dart';
 import '../../presentation/need_help/need_help_screen.dart';
 import '../../presentation/ngo/ngo_dashboard_screen.dart';
 import '../../presentation/offer_help/offer_help_screen.dart';
 import '../../presentation/onboarding/onboarding_screen.dart';
 import '../../presentation/operator/operator_console_screen.dart';
+import '../../presentation/public/ngo_profile_screen.dart';
 import '../../presentation/public/public_screens.dart';
 
 CustomTransitionPage<void> _smoothPage(GoRouterState state, Widget child) {
@@ -56,6 +58,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/operator', pageBuilder: (c, s) => _smoothPage(s, const OperatorConsoleScreen())),
       GoRoute(path: '/campaigns', pageBuilder: (c, s) => _smoothPage(s, const CampaignsScreen())),
       GoRoute(path: '/ngos', pageBuilder: (c, s) => _smoothPage(s, const NgoTransparencyScreen())),
+      GoRoute(
+        path: '/ngos/:id',
+        builder: (c, s) => NgoProfileDetailScreen(
+          partyId: s.pathParameters['id']!,
+          initialProfile: s.extra is NgoPublicProfile ? s.extra as NgoPublicProfile : null,
+        ),
+      ),
     ],
   );
 });

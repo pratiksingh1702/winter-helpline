@@ -90,6 +90,7 @@ class NgoPublicProfile {
   final String name;
   final List<String> needsServed;
   final bool available;
+  final double? serviceRadiusKm;
   final Map<String, dynamic> scoreComponents;
   final bool demo;
 
@@ -98,6 +99,7 @@ class NgoPublicProfile {
     required this.name,
     required this.needsServed,
     required this.available,
+    this.serviceRadiusKm,
     required this.scoreComponents,
     required this.demo,
   });
@@ -107,6 +109,7 @@ class NgoPublicProfile {
         name: (j['name'] ?? '') as String,
         needsServed: (j['needs_served'] as List?)?.map((e) => e.toString()).toList() ?? const [],
         available: j['available'] != false,
+        serviceRadiusKm: (j['service_radius_km'] as num?)?.toDouble(),
         scoreComponents: Map<String, dynamic>.from((j['score_components'] as Map?) ?? {}),
         demo: j['demo'] == true,
       );
