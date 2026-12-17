@@ -60,9 +60,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/ngos', pageBuilder: (c, s) => _smoothPage(s, const NgoTransparencyScreen())),
       GoRoute(
         path: '/ngos/:id',
-        builder: (c, s) => NgoProfileDetailScreen(
-          partyId: s.pathParameters['id']!,
-          initialProfile: s.extra is NgoPublicProfile ? s.extra as NgoPublicProfile : null,
+        pageBuilder: (c, s) => _smoothPage(
+          s,
+          NgoProfileDetailScreen(
+            partyId: s.pathParameters['id']!,
+            initialProfile: s.extra is NgoPublicProfile ? s.extra as NgoPublicProfile : null,
+          ),
         ),
       ),
     ],

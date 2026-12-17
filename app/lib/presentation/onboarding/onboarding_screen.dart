@@ -599,65 +599,44 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                         ),
                       ),
 
-                      // Top Hero NGO Pill — stays accessible on pin tap or normal view, opens profile via Hero!
+                      // Top NGO Pill — clean single-line name + Hero avatar (no description)
                       if (selected != null) ...[
                         const SizedBox(height: 10),
-                        AnimatedOpacity(
-                          duration: const Duration(milliseconds: 240),
-                          opacity: 1,
-                          child: GestureDetector(
-                            onTap: () => context.push('/ngos/${selected.partyId}', extra: selected),
-                            child: Hero(
-                              tag: 'ngo_hero_${selected.partyId}',
-                              child: Material(
-                                color: Colors.transparent,
-                                child: _GlassPill(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(8),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.ngoSoft,
-                                          borderRadius: BorderRadius.circular(12),
-                                        ),
-                                        child: const Icon(
-                                          Icons.apartment_rounded,
-                                          color: AppColors.ngoPrimary,
-                                          size: 18,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              selected.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 13,
-                                                color: AppColors.navy,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${selected.needsServed.take(3).join(" • ")} • Tap for NGO profile',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(fontSize: 11, color: AppColors.muted),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 20),
-                                    ],
+                        _GlassPill(
+                          onTap: () => context.push('/ngos/${selected.partyId}', extra: selected),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Row(
+                            children: [
+                              Hero(
+                                tag: 'ngo_avatar_${selected.partyId}',
+                                child: Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.ngoSoft,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(
+                                    Icons.apartment_rounded,
+                                    color: AppColors.ngoPrimary,
+                                    size: 18,
                                   ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  selected.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                              ),
+                              const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 20),
+                            ],
                           ),
                         ),
                       ],

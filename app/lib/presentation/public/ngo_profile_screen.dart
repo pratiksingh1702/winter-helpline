@@ -162,66 +162,63 @@ class _NgoProfileDetailScreenState extends ConsumerState<NgoProfileDetailScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Hero(
-                                  tag: 'ngo_hero_${ngo.partyId}',
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(14),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.ngoSoft,
-                                            borderRadius: BorderRadius.circular(18),
-                                          ),
-                                          child: const Icon(
-                                            Icons.verified_user_rounded,
-                                            color: AppColors.ngoPrimary,
-                                            size: 28,
-                                          ),
+                                Row(
+                                  children: [
+                                    Hero(
+                                      tag: 'ngo_avatar_${ngo.partyId}',
+                                      child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.ngoSoft,
+                                          borderRadius: BorderRadius.circular(18),
                                         ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                        child: const Icon(
+                                          Icons.apartment_rounded,
+                                          color: AppColors.ngoPrimary,
+                                          size: 28,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            ngo.name,
+                                            style: const TextStyle(
+                                              fontSize: 21,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.navy,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
                                             children: [
-                                              Text(
-                                                ngo.name,
-                                                style: const TextStyle(
-                                                  fontSize: 21,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: AppColors.navy,
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                decoration: BoxDecoration(
+                                                  color: ngo.available ? AppColors.successSoft : AppColors.warningSoft,
+                                                  borderRadius: BorderRadius.circular(999),
+                                                ),
+                                                child: Text(
+                                                  ngo.available ? 'Active • Receiving Requests' : 'Currently Paused',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: ngo.available ? AppColors.success : AppColors.warning,
+                                                  ),
                                                 ),
                                               ),
-                                              const SizedBox(height: 6),
-                                              Wrap(
-                                                spacing: 8,
-                                                runSpacing: 6,
-                                                children: [
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                                    decoration: BoxDecoration(
-                                                      color: ngo.available ? AppColors.successSoft : AppColors.warningSoft,
-                                                      borderRadius: BorderRadius.circular(999),
-                                                    ),
-                                                    child: Text(
-                                                      ngo.available ? 'Active • Receiving Requests' : 'Currently Paused',
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        fontWeight: FontWeight.w700,
-                                                        color: ngo.available ? AppColors.success : AppColors.warning,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  if (ngo.demo) const DemoBadge(),
-                                                ],
-                                              ),
+                                              if (ngo.demo) const DemoBadge(),
                                             ],
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                                 const SizedBox(height: 22),
                                 const Text(
