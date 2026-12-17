@@ -33,6 +33,12 @@ Parameters:
   GeoBiasLon:
     Type: String
     Default: '75.8573'
+  ServiceAreaRadiusKm:
+    Type: String
+    Default: '50'
+  PurgeDelaySeconds:
+    Type: String
+    Default: '30'
 
 Globals:
   Function:
@@ -63,6 +69,9 @@ Globals:
         SLA_SCALE_DEFAULT: '1.0'
         NOTIFIER_MODE: log
         STATE_MACHINE_ARN: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+        PURGE_STATE_MACHINE_ARN: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
+        SERVICE_AREA_RADIUS_KM: !Ref ServiceAreaRadiusKm
+        PURGE_DELAY_SECONDS: !Ref PurgeDelaySeconds
         USER_POOL_ID: !Ref UserPool
     Tags:
       project: winter-helpline
@@ -412,6 +421,11 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
+                - states:StartExecution
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
+        - Statement:
+            - Effect: Allow
+              Action:
                 - ssm:GetParameter
               Resource:
                 - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PhoneHashSaltParam}
@@ -476,6 +490,11 @@ Resources:
             BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
         - S3WritePolicy:
             BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
         - Statement:
             - Effect: Allow
               Action:
@@ -604,7 +623,9 @@ Resources:
             - Effect: Allow
               Action:
                 - states:StartExecution
-              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+              Resource:
+                - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+                - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
 
   MatchLogGroup:
     Type: AWS::Logs::LogGroup
@@ -689,6 +710,11 @@ Resources:
             TableName: !Ref EventsTable
         - LambdaInvokePolicy:
             FunctionName: !Ref ScoresFunction
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
       Events:
         GetMe:
           Type: HttpApi
@@ -771,7 +797,9 @@ Resources:
             - Effect: Allow
               Action:
                 - states:StartExecution
-              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+              Resource:
+                - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+                - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
         - Statement:
             - Effect: Allow
               Action:
@@ -1076,6 +1104,48 @@ Resources:
             ApiId: !Ref WinterHttpApi
             Path: /v1/public/ngos/{id}
             Method: GET
+
+  PurgeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-purge-${Stage}
+      RetentionInDays: 7
+
+  PurgeFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: PurgeLogGroup
+    Properties:
+      FunctionName: !Sub wh-purge-${Stage}
+      CodeUri: functions/purge/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - s3:DeleteObject
+              Resource: !Sub arn:aws:s3:::wh-audio-${Stage}-${AWS::AccountId}/*
+      Events:
+        DailyPurgeBackstop:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 day)
+
+  PurgeTicketStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub wh-ticket-purge-${Stage}
+      DefinitionUri: statemachine/purge_ticket.asl.json
+      DefinitionSubstitutions:
+        PurgeFunctionArn: !GetAtt PurgeFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref PurgeFunction
+      Tags:
+        project: winter-helpline
 
 Outputs:
   ApiUrl:

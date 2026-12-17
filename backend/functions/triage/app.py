@@ -1,4 +1,4 @@
-"""Triage Lambda: deterministic 112 emergency rules, confidence checks, geocoding & geohash."""
+"""Triage Lambda: deterministic 112 emergency rules, out-of-area check, geocoding & geohash."""
 
 import json
 import os
@@ -9,7 +9,7 @@ import boto3
 from wh_common.config import get_env, get_float_env
 from wh_common.db import offers_table, tickets_table, to_ddb
 from wh_common.events import append_event, utc_now_iso
-from wh_common.geo import encode_geohash
+from wh_common.geo import encode_geohash, haversine_km
 from wh_common.ids import generate_ulid
 from wh_common.logging_utils import get_logger, log_event
 from wh_common.models import TicketStatus, Urgency
@@ -40,8 +40,10 @@ _EMERGENCY_KEYWORDS = (
 )
 
 _LUDHIANA_LANDMARKS: dict[str, tuple[float, float]] = {
+    "ludhiana bus stand": (30.8975, 75.8446),
     "bus stand": (30.8975, 75.8446),
     "बस स्टैंड": (30.8975, 75.8446),
+    "ludhiana railway station": (30.9126, 75.8481),
     "railway station": (30.9126, 75.8481),
     "रेलवे स्टेशन": (30.9126, 75.8481),
     "clock tower": (30.9112, 75.8533),
@@ -65,32 +67,55 @@ def check_emergency(text: str, safety_flags: list[str] | None) -> bool:
     return any(kw in lower for kw in _EMERGENCY_KEYWORDS)
 
 
-def _geocode_location(location_text: str) -> tuple[float | None, float | None, float]:
+def _geocode_location(location_text: str) -> tuple[float | None, float | None, float, str | None]:
+    """Return (lat, lon, confidence, reason_if_rejected)."""
     if not location_text:
-        return None, None, 0.0
-    lower = location_text.lower()
+        return None, None, 0.0, "missing_location"
+    lower = location_text.lower().strip()
+    bias_lat = get_float_env("GEO_BIAS_LAT", 30.9010)
+    bias_lon = get_float_env("GEO_BIAS_LON", 75.8573)
+    service_radius_km = get_float_env("SERVICE_AREA_RADIUS_KM", 50.0)
+
+    # Known local Ludhiana landmarks (exact match)
+    if lower in _LUDHIANA_LANDMARKS:
+        lat, lon = _LUDHIANA_LANDMARKS[lower]
+        return lat, lon, 0.85, None
+
     try:
-        bias_lat = get_float_env("GEO_BIAS_LAT", 30.9010)
-        bias_lon = get_float_env("GEO_BIAS_LON", 75.8573)
         client = boto3.client("geo-places", region_name=get_env("AWS_REGION", "ap-south-1"))
         resp = client.geocode(
-            QueryText=f"{location_text}, Ludhiana, Punjab",
+            QueryText=location_text,
             BiasPosition=[bias_lon, bias_lat],
-            MaxResults=1,
+            Filter={"IncludeCountries": ["IND"]},
+            MaxResults=3,
         )
         items = resp.get("ResultItems", [])
         if items:
-            pos = items[0].get("Position", [])
-            score = float(items[0].get("MatchScores", {}).get("Overall", 0.7))
+            top = items[0]
+            pos = top.get("Position", [])
+            score = float(top.get("MatchScores", {}).get("Overall", 0.7))
             if len(pos) == 2 and score >= 0.45:
-                return float(pos[1]), float(pos[0]), score
+                lat, lon = float(pos[1]), float(pos[0])
+                # Check if multiple results exist in different cities (>30km apart) with close scores
+                if len(items) > 1:
+                    second = items[1]
+                    s_pos = second.get("Position", [])
+                    s_score = float(second.get("MatchScores", {}).get("Overall", 0.0))
+                    if len(s_pos) == 2 and (score - s_score) < 0.08:
+                        spread_km = haversine_km(lat, lon, float(s_pos[1]), float(s_pos[0]))
+                        if spread_km > 30.0:
+                            return None, None, score, "ambiguous_city"
+                dist_km = haversine_km(lat, lon, bias_lat, bias_lon)
+                if dist_km > service_radius_km:
+                    return lat, lon, score, "outside_service_area"
+                return lat, lon, score, None
     except Exception as exc:
         log_event(logger, "geo-places geocode fallback", error_type=type(exc).__name__)
 
     for key, (lat, lon) in _LUDHIANA_LANDMARKS.items():
-        if key in lower:
-            return lat, lon, 0.7
-    return None, None, 0.0
+        if key in lower and not any(other in lower for other in ("jalandhar", "chandigarh", "amritsar", "delhi", "जालंधर", "चंडीगढ़")):
+            return lat, lon, 0.7, None
+    return None, None, 0.0, "unresolved_location"
 
 
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -117,16 +142,22 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     lat = float(ticket["lat"]) if ticket.get("lat") is not None else None
     lon = float(ticket["lon"]) if ticket.get("lon") is not None else None
     loc_conf = float(ticket.get("location_confidence", 1.0 if lat is not None else 0.0))
+    geo_reason = None
 
     if lat is None or lon is None:
-        lat, lon, loc_conf = _geocode_location(location_text or "")
+        lat, lon, loc_conf, geo_reason = _geocode_location(location_text or "")
 
     missing = list(ticket.get("missing_fields") or [])
-    if lat is None and "location" not in missing:
+    if (lat is None or geo_reason is not None) and "location" not in missing:
         missing.append("location")
 
-    # Determine next status
-    if intent == "UNCLEAR" or confidence < min_conf:
+    operator_note = None
+    if geo_reason in ("outside_service_area", "ambiguous_city"):
+        operator_note = "location outside service area"
+        next_status = TicketStatus.UNCLEAR.value
+        lat = None
+        lon = None
+    elif intent == "UNCLEAR" or confidence < min_conf:
         next_status = TicketStatus.UNCLEAR.value
     elif intent == "NEED" and (not need_type or lat is None):
         next_status = TicketStatus.UNCLEAR.value
@@ -173,6 +204,9 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         ":u": utc_now_iso(),
     }
     expr = "SET #s = :s, urgency = :ur, missing_fields = :mf, location_confidence = :lc, updated_at = :u"
+    if operator_note:
+        expr += ", operator_note = :on"
+        update_vals[":on"] = operator_note
     if execution_arn:
         expr += ", execution_arn = :ea, sla_scale = :sc"
         update_vals[":ea"] = execution_arn
@@ -190,12 +224,15 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         ExpressionAttributeNames={"#s": "status"},
         ExpressionAttributeValues=to_ddb(update_vals),
     )
+    event_payload: dict[str, Any] = {"urgency": urgency, "show_112_notice": is_emergency}
+    if operator_note:
+        event_payload["note"] = operator_note
     append_event(
         ticket_id,
         "TRIAGED",
         actor="system",
         to_status=next_status,
-        payload={"urgency": urgency, "show_112_notice": is_emergency},
+        payload=event_payload,
     )
-    log_event(logger, "Ticket triaged", ticket_id=ticket_id, status=next_status, urgency=urgency)
-    return {"ticket_id": ticket_id, "status": next_status, "urgency": urgency}
+    log_event(logger, "Ticket triaged", ticket_id=ticket_id, status=next_status, urgency=urgency, geo_reason=geo_reason)
+    return {"ticket_id": ticket_id, "status": next_status, "urgency": urgency, "note": operator_note}

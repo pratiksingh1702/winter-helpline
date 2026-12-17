@@ -273,6 +273,13 @@ def _handle_ngo_status(event: dict[str, Any], claims: dict[str, Any]) -> dict[st
             InvocationType="Event",
             Payload=json.dumps({"party_id": party["party_id"]}).encode("utf-8"),
         )
+    purge_sm = os.environ.get("PURGE_STATE_MACHINE_ARN", "")
+    if target == TicketStatus.RESOLVED.value and purge_sm:
+        delay = int(os.environ.get("PURGE_DELAY_SECONDS", "30"))
+        boto3.client("stepfunctions", region_name=os.environ.get("AWS_REGION", "ap-south-1")).start_execution(
+            stateMachineArn=purge_sm,
+            input=json.dumps({"ticket_id": ticket_id, "delay_seconds": delay}),
+        )
     return json_response(200, {"ticket_id": ticket_id, "status": target})
 
 

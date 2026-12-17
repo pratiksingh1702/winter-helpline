@@ -1,0 +1,19 @@
+{
+  "Comment": "Delayed PII purge for resolved/closed/cancelled tickets",
+  "StartAt": "WaitBeforePurge",
+  "States": {
+    "WaitBeforePurge": {
+      "Type": "Wait",
+      "SecondsPath": "$.delay_seconds",
+      "Next": "PurgeTicketPii"
+    },
+    "PurgeTicketPii": {
+      "Type": "Task",
+      "Resource": "${PurgeFunctionArn}",
+      "Parameters": {
+        "ticket_id.$": "$.ticket_id"
+      },
+      "End": true
+    }
+  }
+}

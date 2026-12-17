@@ -147,6 +147,13 @@ def _handle_close_no_match(event: dict[str, Any], actor: str) -> dict[str, Any]:
         ExpressionAttributeValues={":s": TicketStatus.CLOSED_NO_MATCH.value, ":o": "NO_MATCH", ":u": utc_now_iso()},
     )
     append_event(tid, "CLOSED_NO_MATCH", actor=actor, from_status=current, to_status=TicketStatus.CLOSED_NO_MATCH.value)
+    purge_sm = os.environ.get("PURGE_STATE_MACHINE_ARN", "")
+    if purge_sm:
+        delay = int(os.environ.get("PURGE_DELAY_SECONDS", "30"))
+        boto3.client("stepfunctions", region_name=get_env("AWS_REGION", "ap-south-1")).start_execution(
+            stateMachineArn=purge_sm,
+            input=json.dumps({"ticket_id": tid, "delay_seconds": delay}),
+        )
     return json_response(200, {"ticket_id": tid, "status": TicketStatus.CLOSED_NO_MATCH.value})
 
 

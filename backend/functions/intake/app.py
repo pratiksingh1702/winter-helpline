@@ -294,6 +294,17 @@ def _handle_public_confirm(event: dict[str, Any]) -> dict[str, Any]:
     return json_response(200, {"ticket_id": ticket_id, "recipient_confirmed": body["helped"]})
 
 
+def _schedule_purge(ticket_id: str) -> None:
+    sm_arn = os.environ.get("PURGE_STATE_MACHINE_ARN", "")
+    if not sm_arn:
+        return
+    delay = int(os.environ.get("PURGE_DELAY_SECONDS", "30"))
+    boto3.client("stepfunctions", region_name=get_env("AWS_REGION", "ap-south-1")).start_execution(
+        stateMachineArn=sm_arn,
+        input=json.dumps({"ticket_id": ticket_id, "delay_seconds": delay}),
+    )
+
+
 def _handle_public_cancel(event: dict[str, Any]) -> dict[str, Any]:
     ticket_id = (event.get("pathParameters") or {}).get("id")
     try:
@@ -331,6 +342,7 @@ def _handle_public_cancel(event: dict[str, Any]) -> dict[str, Any]:
         from_status=current_status,
         to_status=TicketStatus.CANCELLED.value,
     )
+    _schedule_purge(ticket_id)
     return json_response(200, {"ticket_id": ticket_id, "status": TicketStatus.CANCELLED.value})
 
 
