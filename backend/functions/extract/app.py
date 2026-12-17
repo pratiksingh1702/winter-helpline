@@ -120,7 +120,7 @@ def _post_chat_completions(
             "model": model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": 500,
+            "max_tokens": 1500,
             "response_format": {"type": "json_object"},
         }
     ).encode("utf-8")
@@ -133,6 +133,7 @@ def _post_chat_completions(
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {api_key}",
+                "User-Agent": "winter-helpline/1.0",
             },
         )
         try:
