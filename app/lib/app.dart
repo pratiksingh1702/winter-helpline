@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/router/app_router.dart';
+import 'core/theme/app_theme.dart';
 
 class WinterHelplineApp extends ConsumerWidget {
   const WinterHelplineApp({super.key});
@@ -11,10 +12,7 @@ class WinterHelplineApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Winter Helpline',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: Colors.indigo,
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
       routerConfig: router,
     );
   }
