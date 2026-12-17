@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -310,7 +311,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
     final auth = ref.watch(authProvider);
     final selected = _selectedNgo;
 
-    return Scaffold(
+    final topPad = MediaQuery.paddingOf(context).top;
+    final bottomPad = MediaQuery.paddingOf(context).bottom;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -404,7 +414,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
             ),
           ),
 
-          // 2. Top soft fade gradient
+          // 2. Top soft fade gradient (overlays) + persistent light-theme bezel fade
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topPad + 56,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.96),
+                      Colors.white.withValues(alpha: 0.65),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
           Positioned(
             top: 0,
             left: 0,
@@ -420,8 +451,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Colors.white.withValues(alpha: 0.94),
-                        Colors.white.withValues(alpha: 0.55),
+                        Colors.white.withValues(alpha: 0.96),
+                        Colors.white.withValues(alpha: 0.60),
                         Colors.transparent,
                       ],
                     ),
@@ -431,7 +462,28 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
             ),
           ),
 
-          // 3. Bottom soft fade gradient
+          // 3. Bottom soft fade gradient (overlays) + persistent light-theme bezel fade
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: bottomPad + 52,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.96),
+                      Colors.white.withValues(alpha: 0.65),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
           Positioned(
             bottom: 0,
             left: 0,
@@ -808,6 +860,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
           ),
         ],
       ),
+    ),
     );
   }
 }
