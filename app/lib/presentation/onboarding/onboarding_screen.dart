@@ -429,7 +429,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                     colors: [
                       Colors.white.withValues(alpha: 0.96),
                       Colors.white.withValues(alpha: 0.65),
-                      Colors.transparent,
+                      Colors.white.withValues(alpha: 0.0),
                     ],
                   ),
                 ),
@@ -453,7 +453,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                       colors: [
                         Colors.white.withValues(alpha: 0.96),
                         Colors.white.withValues(alpha: 0.60),
-                        Colors.transparent,
+                        Colors.white.withValues(alpha: 0.0),
                       ],
                     ),
                   ),
@@ -477,7 +477,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                     colors: [
                       Colors.white.withValues(alpha: 0.96),
                       Colors.white.withValues(alpha: 0.65),
-                      Colors.transparent,
+                      Colors.white.withValues(alpha: 0.0),
                     ],
                   ),
                 ),

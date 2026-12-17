@@ -143,7 +143,7 @@ class _NgoProfileDetailScreenState extends ConsumerState<NgoProfileDetailScreen>
                                     gradient: LinearGradient(
                                       begin: Alignment.topCenter,
                                       end: Alignment.bottomCenter,
-                                      colors: [Colors.transparent, AppColors.bg],
+                                      colors: [AppColors.bg.withValues(alpha: 0.0), AppColors.bg],
                                     ),
                                   ),
                                 ),
