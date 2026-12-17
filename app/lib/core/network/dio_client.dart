@@ -31,13 +31,26 @@ Dio createDioClient({
           }
         }
         if (kDebugMode) {
-          debugPrint('[HTTP] ${options.method} ${options.path}');
+          debugPrint('[HTTP REQ] ${options.method} ${options.uri}');
         }
         handler.next(options);
+      },
+      onResponse: (response, handler) {
+        if (kDebugMode) {
+          debugPrint(
+            '[HTTP RES] ${response.statusCode} ${response.requestOptions.method} ${response.requestOptions.path} -> ${_redactData(response.data)}',
+          );
+        }
+        handler.next(response);
       },
       onError: (err, handler) async {
         final req = err.requestOptions;
         final status = err.response?.statusCode ?? 0;
+        if (kDebugMode) {
+          debugPrint(
+            '[HTTP ERR] $status ${req.method} ${req.path} -> ${err.message} | data=${_redactData(err.response?.data)}',
+          );
+        }
 
         // Retry 401 once after refreshing Cognito token
         if (status == 401 && req.extra['retriedAuth'] != true && !req.path.startsWith('/v1/public/')) {
@@ -87,4 +100,20 @@ Dio createDioClient({
   );
 
   return dio;
+}
+
+dynamic _redactData(dynamic data) {
+  if (data is Map) {
+    return data.map((k, v) {
+      final key = k.toString().toLowerCase();
+      if (key.contains('token') || key.contains('phone') || key.contains('password')) {
+        return MapEntry(k, '[REDACTED]');
+      }
+      return MapEntry(k, _redactData(v));
+    });
+  }
+  if (data is List) {
+    return data.map(_redactData).toList();
+  }
+  return data;
 }

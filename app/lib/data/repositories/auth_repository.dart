@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/config/env.dart';
 
@@ -41,12 +42,21 @@ class CognitoHttpAuthRepository implements AuthRepository {
   static const _kRefresh = 'wh_refresh_token';
 
   Future<Map<String, dynamic>> _call(String target, Map<String, dynamic> body) async {
-    final resp = await _dio.post(
-      '',
-      data: jsonEncode(body),
-      options: Options(headers: {'X-Amz-Target': 'AWSCognitoIdentityProviderService.$target'}),
-    );
-    return Map<String, dynamic>.from(resp.data is String ? jsonDecode(resp.data) : resp.data);
+    if (kDebugMode) debugPrint('[COGNITO REQ] $target');
+    try {
+      final resp = await _dio.post(
+        '',
+        data: jsonEncode(body),
+        options: Options(headers: {'X-Amz-Target': 'AWSCognitoIdentityProviderService.$target'}),
+      );
+      if (kDebugMode) debugPrint('[COGNITO RES] ${resp.statusCode} $target');
+      return Map<String, dynamic>.from(resp.data is String ? jsonDecode(resp.data) : resp.data);
+    } on DioException catch (e) {
+      if (kDebugMode) {
+        debugPrint('[COGNITO ERR] ${e.response?.statusCode} $target -> ${e.response?.data ?? e.message}');
+      }
+      rethrow;
+    }
   }
 
   @override
