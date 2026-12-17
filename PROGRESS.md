@@ -2,11 +2,11 @@
 
 ## Phase 0: Access & Environment Verification
 - [x] Initialize Git repository, `.gitignore`, `PROGRESS.md`, and `docs/` stubs
-- [ ] Confirm AWS CLI (`aws sts get-caller-identity`), SAM CLI, and Python/pytest
+- [x] Confirm AWS CLI (`aws sts get-caller-identity`), SAM CLI, and Python/pytest
 - [ ] Human sets AWS Budget alert and confirms Free Plan / \$100 credit status
-- [ ] Verify region (`ap-south-1`), Bedrock Converse access, and Transcribe `hi-IN` support
-- [ ] Create full repo skeleton and pass **Checkpoint 0**
-- [ ] Push to GitHub remote
+- [x] Verify region (`ap-south-1`), Polly (`hi-IN`), DynamoDB, Step Functions, Transcribe, SNS (Bedrock `Converse` pending <2h AWS account verification)
+- [x] Create repo skeleton and write **Checkpoint 0 Report** (`PARTIAL`)
+- [x] Push to GitHub remote
 
 ## Phase 1: Foundations & Text Path
 - [ ] `backend/template.yaml` (DynamoDB tables, Cognito, HTTP API, `wh_common` layer)
