@@ -52,6 +52,6 @@
 - [x] Push to GitHub
 
 ## Phase 7: Phone Bridge, Docs, Demo, Submission
-- [ ] `phone-bridge/README.md` + Tasker/MacroDroid + FolderSync test
-- [ ] `README.md`, `docs/architecture.md`, `docs/safety-and-privacy.md`, `docs/demo-script.md`
-- [ ] Pass **Checkpoint 7**, rehearse <3 min demo, and submit
+- [x] `phone-bridge/README.md` (Tasker/MacroDroid + FolderSync guide & test checklist)
+- [x] `README.md`, `docs/architecture.md`, `docs/safety-and-privacy.md`, `docs/demo-script.md`
+- [ ] Rehearse <3 min demo on physical Android phone + submit before Sunday midnight IST
