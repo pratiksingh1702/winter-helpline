@@ -1,0 +1,45 @@
+# Secrets & environment
+.env
+.env.*
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# AWS SAM
+.aws-sam/
+samconfig.toml.local
+
+# Generated / temp test artifacts
+backend/tests/samples/audio/*.mp3
+backend/tests/samples/audio/*.wav
+!backend/tests/samples/audio/manifest.json
+
+# Flutter / Dart
+app/.dart_tool/
+app/.packages
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+app/android/.gradle/
+app/android/local.properties
+app/ios/Pods/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
