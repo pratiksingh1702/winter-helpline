@@ -242,10 +242,13 @@ def _handle_public_status(event: dict[str, Any]) -> dict[str, Any]:
         return error_response(403, "FORBIDDEN", "Invalid tracking token")
 
     helper_name = None
+    helper_phone = item.get("helper_phone")
     if item.get("claimed_by_party_id"):
         party = parties_table().get_item(Key={"party_id": item["claimed_by_party_id"]}).get("Item")
         if party:
             helper_name = party.get("name")
+            if not helper_phone:
+                helper_phone = party.get("phone")
 
     status = item["status"]
     return json_response(
@@ -255,6 +258,7 @@ def _handle_public_status(event: dict[str, Any]) -> dict[str, Any]:
             "status": status,
             "message": _STATUS_MESSAGES.get(status, "Request is being processed."),
             "helper_name": helper_name,
+            "helper_phone": helper_phone,
             "show_112_notice": item.get("urgency") == "LIFE_THREATENING",
             "recipient_confirmed": item.get("recipient_confirmed"),
             "created_at": item.get("created_at"),

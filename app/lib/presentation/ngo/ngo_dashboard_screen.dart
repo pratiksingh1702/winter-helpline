@@ -105,7 +105,53 @@ class _NgoDashboardScreenState extends ConsumerState<NgoDashboardScreen> {
   }
 
   Future<void> _setStatus(String ticketId, String status) async {
-    await ref.read(dioProvider).post('/v1/ngo/tickets/$ticketId/status', data: {'status': status});
+    final phoneCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(status == 'ARRANGED' ? 'Mark Help Arranged' : 'Mark Request Resolved'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter the helper/volunteer mobile number to share with the person in need:',
+              style: TextStyle(fontSize: 13, color: AppColors.slate),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Assigned Helper Mobile',
+                hintText: 'e.g. +91 98765 43210',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.ngoPrimary),
+            child: Text(status == 'ARRANGED' ? 'Confirm Arranged' : 'Confirm Resolved'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      phoneCtrl.dispose();
+      return;
+    }
+    final phone = phoneCtrl.text.trim();
+    phoneCtrl.dispose();
+    await ref.read(dioProvider).post(
+      '/v1/ngo/tickets/$ticketId/status',
+      data: {
+        'status': status,
+        if (phone.isNotEmpty) 'helper_phone': phone,
+      },
+    );
     await _load();
   }
 

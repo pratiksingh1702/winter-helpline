@@ -3,6 +3,7 @@ class GuestTicketStatus {
   final String status;
   final String message;
   final String? helperName;
+  final String? helperPhone;
   final bool show112Notice;
   final bool? recipientConfirmed;
   final String? createdAt;
@@ -14,6 +15,7 @@ class GuestTicketStatus {
     required this.status,
     required this.message,
     this.helperName,
+    this.helperPhone,
     required this.show112Notice,
     this.recipientConfirmed,
     this.createdAt,
@@ -26,6 +28,7 @@ class GuestTicketStatus {
         status: (j['status'] ?? '') as String,
         message: (j['message'] ?? '') as String,
         helperName: j['helper_name'] as String?,
+        helperPhone: j['helper_phone'] as String?,
         show112Notice: j['show_112_notice'] == true,
         recipientConfirmed: j['recipient_confirmed'] as bool?,
         createdAt: j['created_at'] as String?,

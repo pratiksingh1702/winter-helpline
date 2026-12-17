@@ -248,6 +248,10 @@ def _handle_ngo_status(event: dict[str, Any], claims: dict[str, Any]) -> dict[st
     ts_field = "arranged_at" if target == TicketStatus.ARRANGED.value else "resolved_at"
     expr = f"SET #s = :s, {ts_field} = :now, updated_at = :now"
     vals: dict[str, Any] = {":s": target, ":now": now}
+    helper_phone = str(body.get("helper_phone") or "").strip()[:20]
+    if helper_phone:
+        expr += ", helper_phone = :hp"
+        vals[":hp"] = helper_phone
     if target == TicketStatus.RESOLVED.value:
         expr += ", outcome = :o"
         vals[":o"] = "HELPED"

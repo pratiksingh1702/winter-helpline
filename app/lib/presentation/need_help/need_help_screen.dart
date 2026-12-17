@@ -663,30 +663,85 @@ class _TicketStatusScreenState extends ConsumerState<TicketStatusScreen> {
                         ),
                       ),
 
-                      if (s.helperName != null) ...[
+                      if (s.helperName != null || (s.helperPhone != null && s.helperPhone!.isNotEmpty)) ...[
                         const SizedBox(height: 12),
                         Card(
                           color: AppColors.successSoft,
-                          child: ListTile(
-                            leading: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Icon(Icons.verified_rounded, color: AppColors.success),
-                            ),
-                            title: const Text(
-                              'Help is Assigned',
-                              style: TextStyle(fontSize: 12, color: AppColors.slate, fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Text(
-                              s.helperName!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                                color: AppColors.navy,
-                              ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Icon(Icons.verified_rounded, color: AppColors.success),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Help is Assigned',
+                                            style: TextStyle(fontSize: 12, color: AppColors.slate, fontWeight: FontWeight.w600),
+                                          ),
+                                          if (s.helperName != null)
+                                            Text(
+                                              s.helperName!,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 16,
+                                                color: AppColors.navy,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (s.helperPhone != null && s.helperPhone!.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Icon(Icons.phone_in_talk_rounded, size: 18, color: AppColors.success),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              s.helperPhone!,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 16,
+                                                color: AppColors.navy,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'This mobile number is assigned as help for you and will be reaching soon to you.',
+                                          style: TextStyle(fontSize: 12, color: AppColors.slate, fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
