@@ -19,7 +19,7 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with SingleTickerProviderStateMixin {
   final _ticketsRepo = LocalTicketsRepository();
   final _mapController = MapController();
-  late final AnimationController _zoomCtrl;
+  AnimationController? _zoomCtrl;
   Animation<double>? _zoomAnim;
 
   bool _overlaysVisible = true;
@@ -34,33 +34,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
     'DEMO_NGO_MODELTOWN': LatLng(30.8852, 75.8435),
   };
 
+  AnimationController _ensureZoomCtrl() {
+    return _zoomCtrl ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    )..addListener(() {
+        if (_zoomAnim != null) {
+          _mapController.move(_mapController.camera.center, _zoomAnim!.value);
+        }
+      });
+  }
+
   @override
   void initState() {
     super.initState();
-    _zoomCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
-    _zoomCtrl.addListener(() {
-      if (_zoomAnim != null) {
-        _mapController.move(_mapController.camera.center, _zoomAnim!.value);
-      }
-    });
+    _ensureZoomCtrl();
     _loadInitial();
   }
 
   @override
   void dispose() {
-    _zoomCtrl.dispose();
+    _zoomCtrl?.dispose();
     super.dispose();
   }
 
   void _setOverlaysVisible(bool visible) {
     if (_overlaysVisible == visible) return;
     setState(() => _overlaysVisible = visible);
+    final ctrl = _ensureZoomCtrl();
     final startZoom = _mapController.camera.zoom;
     final targetZoom = visible ? 12.8 : 13.6;
     _zoomAnim = Tween<double>(begin: startZoom, end: targetZoom).animate(
-      CurvedAnimation(parent: _zoomCtrl, curve: Curves.easeOutCubic),
+      CurvedAnimation(parent: ctrl, curve: Curves.easeOutCubic),
     );
-    _zoomCtrl.forward(from: 0);
+    ctrl.forward(from: 0);
   }
 
   Future<void> _loadInitial() async {
