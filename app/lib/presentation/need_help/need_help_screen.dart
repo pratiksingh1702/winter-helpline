@@ -133,6 +133,7 @@ class _NeedHelpScreenState extends ConsumerState<NeedHelpScreen> {
         ticketId: ticketId,
         token: token,
         label: label,
+        locationText: _locCtrl.text.trim().isNotEmpty ? _locCtrl.text.trim() : null,
         lat: _lat,
         lon: _lon,
         createdAt: DateTime.now().toIso8601String(),
@@ -399,7 +400,9 @@ class TicketStatusScreen extends ConsumerStatefulWidget {
 class _TicketStatusScreenState extends ConsumerState<TicketStatusScreen> {
   GuestTicketStatus? _status;
   SavedGuestTicket? _saved;
-  Timer? _timer;
+  Timer? _pollTimer;
+  Timer? _uiTicker;
+  int _secondsToNextPoll = 8;
   String? _error;
 
   @override
@@ -407,12 +410,19 @@ class _TicketStatusScreenState extends ConsumerState<TicketStatusScreen> {
     super.initState();
     _loadSaved();
     _poll();
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _poll());
+    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) => _poll());
+    _uiTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        _secondsToNextPoll = _secondsToNextPoll <= 1 ? 8 : _secondsToNextPoll - 1;
+      });
+    });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _pollTimer?.cancel();
+    _uiTicker?.cancel();
     super.dispose();
   }
 
@@ -430,11 +440,69 @@ class _TicketStatusScreenState extends ConsumerState<TicketStatusScreen> {
       if (mounted) {
         setState(() {
           _status = GuestTicketStatus.fromJson(Map<String, dynamic>.from(resp.data as Map));
+          _secondsToNextPoll = 8;
           _error = null;
         });
       }
     } catch (e) {
       if (mounted) setState(() => _error = 'Unable to load status.');
+    }
+  }
+
+  String _elapsedLabel(GuestTicketStatus s) {
+    final raw = s.createdAt ?? _saved?.createdAt;
+    if (raw == null || raw.isEmpty) return '00:00';
+    final created = DateTime.tryParse(raw);
+    if (created == null) return '00:00';
+    final diff = DateTime.now().toUtc().difference(created.toUtc());
+    final secs = diff.inSeconds < 0 ? 0 : diff.inSeconds;
+    final mins = (secs ~/ 60).toString().padLeft(2, '0');
+    final rem = (secs % 60).toString().padLeft(2, '0');
+    return '$mins:$rem';
+  }
+
+  (String, String) _nextStepCopy(GuestTicketStatus s) {
+    switch (s.status) {
+      case 'EXTRACTING':
+        return (
+          'Reading your request',
+          'We are identifying what aid you need and verifying your area (5–15 seconds).'
+        );
+      case 'MATCHING':
+        return (
+          'Contacting nearby NGOs within 35 km',
+          'Our 10-minute dispatch wave is active. As soon as an NGO claims this request, their name will appear here.'
+        );
+      case 'UNCLEAR':
+        return (
+          'Under human operator review',
+          'Your location appears outside our 35 km Ludhiana zone or needs a quick check. An operator will review and coordinate.'
+        );
+      case 'CLAIMED':
+        return (
+          'Help assigned: ${s.helperName ?? 'Verified NGO'}',
+          'The NGO has accepted your request and is arranging delivery or pickup.'
+        );
+      case 'ARRANGED':
+        return (
+          'Help is on the way',
+          '${s.helperName ?? 'Your NGO'} has marked assistance as arranged. Tap "Yes, I was helped" once you receive it.'
+        );
+      case 'ESCALATED':
+        return (
+          'Escalated to helpline operator',
+          'No NGO claimed within 10 minutes. Our operator has a callback task; if this is an emergency, call 112.'
+        );
+      case 'RESOLVED':
+        return (
+          'Request completed',
+          'Thank you for confirming. Your personal details will be automatically purged for privacy.'
+        );
+      default:
+        return (
+          'Status: ${s.status}',
+          'Live updates continue automatically every 8 seconds.'
+        );
     }
   }
 
@@ -485,14 +553,59 @@ class _TicketStatusScreenState extends ConsumerState<TicketStatusScreen> {
                     children: [
                       if (s.show112Notice) const Emergency112Banner(),
 
-                      // Live Map Tracking
+                      // Live Map Tracking (respects requested location & UNCLEAR state)
                       HelpTrackingMap(
                         requestLat: _saved?.lat,
                         requestLon: _saved?.lon,
+                        locationText: _saved?.locationText,
+                        status: s.status,
                         helperName: s.helperName,
                         height: 230,
                       ),
                       const SizedBox(height: 14),
+
+                      // Live SLA & Activity Bar
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: {'RESOLVED', 'CANCELLED', 'CLOSED_NO_MATCH'}.contains(s.status)
+                                    ? AppColors.muted
+                                    : AppColors.success,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Elapsed ${_elapsedLabel(s)} / 10:00',
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.navy),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Next check ${_secondsToNextPoll}s',
+                              style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                            ),
+                            const SizedBox(width: 8),
+                            InkWell(
+                              onTap: _poll,
+                              child: const Text(
+                                'Check Now',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ngoPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
                       // Status & Timeline Card
                       AnimatedSwitcher(
@@ -509,21 +622,36 @@ class _TicketStatusScreenState extends ConsumerState<TicketStatusScreen> {
                                     StatusChip(status: s.status),
                                     const SizedBox(width: 8),
                                     if (s.demo) const DemoBadge(),
-                                    const Spacer(),
-                                    const Text(
-                                      'Auto-updates every 8s',
-                                      style: TextStyle(fontSize: 11, color: AppColors.muted),
-                                    ),
                                   ],
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  s.message,
+                                  _nextStepCopy(s).$1,
                                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.35,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.navy,
                                       ),
                                 ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _nextStepCopy(s).$2,
+                                  style: const TextStyle(fontSize: 13, color: AppColors.slate, height: 1.4),
+                                ),
+                                if (s.message.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.bg,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      s.message,
+                                      style: const TextStyle(fontSize: 12, color: AppColors.slate),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 16),
                                 RequestTimelineStepper(
                                   status: s.status,

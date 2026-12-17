@@ -174,6 +174,8 @@ class RequestTimelineStepper extends StatelessWidget {
 class HelpTrackingMap extends StatelessWidget {
   final double? requestLat;
   final double? requestLon;
+  final String? locationText;
+  final String? status;
   final String? helperName;
   final double height;
 
@@ -181,23 +183,96 @@ class HelpTrackingMap extends StatelessWidget {
     super.key,
     this.requestLat,
     this.requestLon,
+    this.locationText,
+    this.status,
     this.helperName,
     this.height = 220,
   });
 
-  // Default Ludhiana city center when GPS is not attached
-  static const _defaultCenter = LatLng(30.9010, 75.8573);
   static const _demoNgoPoints = [
     (LatLng(30.8985, 75.8460), 'Demo Seva Trust'),
     (LatLng(30.9110, 75.8535), 'Demo Rahat Foundation'),
     (LatLng(30.8852, 75.8435), 'Demo Model Town Care'),
   ];
 
+  static const _knownAreas = <String, LatLng>{
+    'jalandhar': LatLng(31.3260, 75.5762),
+    'chandigarh': LatLng(30.7333, 76.7794),
+    'amritsar': LatLng(31.6340, 74.8723),
+    'patiala': LatLng(30.3398, 76.3869),
+    'phagwara': LatLng(31.2240, 75.7708),
+    'khanna': LatLng(30.7071, 76.2222),
+    'sarabha nagar': LatLng(30.8842, 75.8229),
+    'model town': LatLng(30.8852, 75.8435),
+    'bus stand': LatLng(30.8979, 75.8430),
+    'railway station': LatLng(30.9121, 75.8490),
+    'clock tower': LatLng(30.9096, 75.8530),
+    'ludhiana': LatLng(30.9010, 75.8573),
+  };
+
+  LatLng? _resolvePoint() {
+    if (requestLat != null && requestLon != null) {
+      return LatLng(requestLat!, requestLon!);
+    }
+    final loc = (locationText ?? '').trim().toLowerCase();
+    if (loc.isNotEmpty) {
+      for (final entry in _knownAreas.entries) {
+        if (loc.contains(entry.key)) return entry.value;
+      }
+    }
+    if (status == 'MATCHING' || status == 'CLAIMED' || status == 'ARRANGED' || status == 'RESOLVED') {
+      return const LatLng(30.9010, 75.8573);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final reqPoint = (requestLat != null && requestLon != null)
-        ? LatLng(requestLat!, requestLon!)
-        : _defaultCenter;
+    final reqPoint = _resolvePoint();
+    final isUnclear = status == 'UNCLEAR';
+
+    if (reqPoint == null) {
+      return Container(
+        height: 120,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isUnclear ? AppColors.warningSoft : AppColors.infoSoft,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isUnclear ? Icons.location_off_rounded : Icons.location_searching_rounded,
+              color: isUnclear ? AppColors.warning : AppColors.info,
+              size: 30,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    locationText != null && locationText!.isNotEmpty
+                        ? 'Requested area: $locationText'
+                        : 'Waiting for location confirmation',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.navy),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    isUnclear
+                        ? 'Location is outside our 35 km Ludhiana zone or needs operator verification.'
+                        : 'Tip: Use GPS when submitting for an exact live map pin.',
+                    style: const TextStyle(fontSize: 12, color: AppColors.slate),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     LatLng? helperPoint;
     if (helperName != null) {
@@ -210,6 +285,8 @@ class HelpTrackingMap extends StatelessWidget {
       helperPoint ??= _demoNgoPoints.first.$1;
     }
 
+    final showNgoPins = !isUnclear && status != 'ESCALATED' && status != 'CLOSED_NO_MATCH';
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: Container(
@@ -221,9 +298,10 @@ class HelpTrackingMap extends StatelessWidget {
         child: Stack(
           children: [
             FlutterMap(
+              key: ValueKey('${reqPoint.latitude}_${reqPoint.longitude}_${status ?? ''}'),
               options: MapOptions(
                 initialCenter: reqPoint,
-                initialZoom: 13.0,
+                initialZoom: isUnclear ? 12.0 : 13.0,
               ),
               children: [
                 TileLayer(
@@ -245,8 +323,8 @@ class HelpTrackingMap extends StatelessWidget {
                     CircleMarker(
                       point: reqPoint,
                       radius: 60,
-                      color: AppColors.needPrimary.withValues(alpha: 0.12),
-                      borderColor: AppColors.needPrimary.withValues(alpha: 0.5),
+                      color: (isUnclear ? AppColors.warning : AppColors.needPrimary).withValues(alpha: 0.14),
+                      borderColor: (isUnclear ? AppColors.warning : AppColors.needPrimary).withValues(alpha: 0.55),
                       borderStrokeWidth: 1.5,
                     ),
                   ],
@@ -257,7 +335,11 @@ class HelpTrackingMap extends StatelessWidget {
                       point: reqPoint,
                       width: 44,
                       height: 44,
-                      child: const Icon(Icons.location_pin, color: AppColors.needPrimary, size: 38),
+                      child: Icon(
+                        Icons.location_pin,
+                        color: isUnclear ? AppColors.warning : AppColors.needPrimary,
+                        size: 38,
+                      ),
                     ),
                     if (helperPoint != null)
                       Marker(
@@ -272,7 +354,7 @@ class HelpTrackingMap extends StatelessWidget {
                           child: const Icon(Icons.volunteer_activism, color: Colors.white, size: 22),
                         ),
                       )
-                    else
+                    else if (showNgoPins)
                       ..._demoNgoPoints.map(
                         (ngo) => Marker(
                           point: ngo.$1,
@@ -294,17 +376,22 @@ class HelpTrackingMap extends StatelessWidget {
             ),
             Positioned(
               left: 10,
+              right: 10,
               bottom: 10,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.92),
+                  color: Colors.white.withValues(alpha: 0.94),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   helperName != null
-                      ? 'Tracking: $helperName -> Your Location'
-                      : 'Red pin: Request • Blue: Nearby Verified NGOs',
+                      ? 'Tracking: $helperName -> ${locationText ?? 'Your Location'}'
+                      : isUnclear
+                          ? '${locationText ?? 'Location'} • Outside 35 km Ludhiana zone (Operator reviewing)'
+                          : 'Red pin: ${locationText ?? 'Request'} • Blue: Nearby Verified NGOs',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.navy),
                 ),
               ),

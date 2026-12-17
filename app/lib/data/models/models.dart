@@ -5,6 +5,8 @@ class GuestTicketStatus {
   final String? helperName;
   final bool show112Notice;
   final bool? recipientConfirmed;
+  final String? createdAt;
+  final String? updatedAt;
   final bool demo;
 
   const GuestTicketStatus({
@@ -14,6 +16,8 @@ class GuestTicketStatus {
     this.helperName,
     required this.show112Notice,
     this.recipientConfirmed,
+    this.createdAt,
+    this.updatedAt,
     required this.demo,
   });
 
@@ -24,6 +28,8 @@ class GuestTicketStatus {
         helperName: j['helper_name'] as String?,
         show112Notice: j['show_112_notice'] == true,
         recipientConfirmed: j['recipient_confirmed'] as bool?,
+        createdAt: j['created_at'] as String?,
+        updatedAt: j['updated_at'] as String?,
         demo: j['demo'] == true,
       );
 }

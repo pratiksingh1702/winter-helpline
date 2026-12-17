@@ -5,6 +5,7 @@ class SavedGuestTicket {
   final String ticketId;
   final String token;
   final String label;
+  final String? locationText;
   final double? lat;
   final double? lon;
   final String createdAt;
@@ -13,6 +14,7 @@ class SavedGuestTicket {
     required this.ticketId,
     required this.token,
     required this.label,
+    this.locationText,
     this.lat,
     this.lon,
     required this.createdAt,
@@ -22,6 +24,7 @@ class SavedGuestTicket {
         'ticketId': ticketId,
         'token': token,
         'label': label,
+        'locationText': locationText,
         'lat': lat,
         'lon': lon,
         'createdAt': createdAt,
@@ -31,6 +34,7 @@ class SavedGuestTicket {
         ticketId: (j['ticketId'] ?? '') as String,
         token: (j['token'] ?? '') as String,
         label: (j['label'] ?? 'Help Request') as String,
+        locationText: j['locationText'] as String?,
         lat: (j['lat'] as num?)?.toDouble(),
         lon: (j['lon'] as num?)?.toDouble(),
         createdAt: (j['createdAt'] ?? '') as String,
