@@ -7,4 +7,5 @@ s3_prefix = "winter-helpline-dev"
 region = "ap-south-1"
 confirm_changeset = false
 capabilities = "CAPABILITY_IAM"
+parameter_overrides = "ServiceAreaRadiusKm=35"
 tags = "project=winter-helpline"

@@ -90,4 +90,25 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         pledges_table().put_item(Item=to_ddb(item))
         return json_response(201, {"pledge": item})
 
+    if route == "POST /v1/ngo/campaigns/{id}/pledges/{pledge_id}/confirm":
+        groups = get_user_groups(claims)
+        party = _get_party_by_sub(sub)
+        is_op = bool(groups & {"operator", "admin"})
+        is_ngo = "ngo" in groups and party and party.get("verification_status") == "APPROVED"
+        if not (is_op or is_ngo):
+            return error_response(403, "FORBIDDEN", "Approved NGO or operator required")
+        cid = (event.get("pathParameters") or {}).get("id")
+        pid = (event.get("pathParameters") or {}).get("pledge_id")
+        p_tbl = pledges_table()
+        pledge = p_tbl.get_item(Key={"campaign_id": cid, "pledge_id": pid}).get("Item")
+        if not pledge:
+            return error_response(404, "NOT_FOUND", "Pledge not found")
+        p_tbl.update_item(
+            Key={"campaign_id": cid, "pledge_id": pid},
+            UpdateExpression="SET #s = :s, confirmed_at = :u",
+            ExpressionAttributeNames={"#s": "status"},
+            ExpressionAttributeValues={":s": "CONFIRMED_DELIVERED", ":u": utc_now_iso()},
+        )
+        return json_response(200, {"campaign_id": cid, "pledge_id": pid, "status": "CONFIRMED_DELIVERED"})
+
     return error_response(404, "NOT_FOUND", f"Unsupported route: {route}")

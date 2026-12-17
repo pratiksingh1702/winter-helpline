@@ -2,6 +2,7 @@
 
 import json
 import os
+from datetime import datetime, timezone
 from typing import Any
 
 import boto3
@@ -51,6 +52,8 @@ def _handle_queue(claims: dict[str, Any]) -> dict[str, Any]:
             buckets["unclear"].append(it)
         elif st == TicketStatus.ESCALATED.value:
             buckets["escalated"].append(it)
+        if it.get("unmatched_recording"):
+            buckets["unmatched_recordings"].append(it)
         if it.get("claimed_no_progress"):
             buckets["claimed_no_progress"].append(it)
     return json_response(200, {"buckets": buckets})
@@ -188,6 +191,40 @@ def _handle_party_decision(event: dict[str, Any], approve: bool, actor: str) -> 
     return json_response(200, {"party_id": pid, "verification_status": new_status})
 
 
+def _handle_attach_recording(event: dict[str, Any], actor: str) -> dict[str, Any]:
+    tid = (event.get("pathParameters") or {}).get("id")
+    body = _parse_body(event)
+    audio_key = (body.get("audio_key") or "").strip()
+    if not audio_key:
+        return error_response(400, "VALIDATION_ERROR", "audio_key is required")
+    tbl = tickets_table()
+    item = tbl.get_item(Key={"ticket_id": tid}).get("Item")
+    if not item:
+        return error_response(404, "NOT_FOUND", "Ticket not found")
+
+    bucket = get_env("AUDIO_BUCKET")
+    transcribe = boto3.client("transcribe", region_name=get_env("AWS_REGION", "ap-south-1"))
+    ext = os.path.splitext(audio_key.lower())[1].lstrip(".") or "mp3"
+    job_name = f"wh-{tid}-{int(datetime.now(timezone.utc).timestamp())}"
+    transcribe.start_transcription_job(
+        TranscriptionJobName=job_name,
+        Media={"MediaFileUri": f"s3://{bucket}/{audio_key}"},
+        MediaFormat=ext if ext in ("mp3", "wav", "mp4", "m4a", "ogg", "webm", "amr", "flac") else "mp3",
+        IdentifyLanguage=True,
+        LanguageOptions=["hi-IN", "en-IN"],
+        OutputBucketName=bucket,
+        OutputKey=f"transcripts/{tid}.json",
+    )
+    tbl.update_item(
+        Key={"ticket_id": tid},
+        UpdateExpression="SET #s = :s, audio_key = :ak, unmatched_recording = :f, updated_at = :u",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":s": TicketStatus.EXTRACTING.value, ":ak": audio_key, ":f": False, ":u": utc_now_iso()},
+    )
+    append_event(tid, "RECORDING_ATTACHED", actor=actor, to_status=TicketStatus.EXTRACTING.value, payload={"job_name": job_name})
+    return json_response(200, {"ticket_id": tid, "job_name": job_name, "status": TicketStatus.EXTRACTING.value})
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     claims = get_jwt_claims(event)
     err = _require_operator(claims)
@@ -213,6 +250,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         note = (_parse_body(event).get("note") or "")[:300]
         append_event(tid, "OPERATOR_NOTE", actor=actor, payload={"note": note})
         return json_response(200, {"ticket_id": tid, "noted": True})
+    if route == "POST /v1/operator/tickets/{id}/attach-recording":
+        return _handle_attach_recording(event, actor)
     if route == "GET /v1/operator/parties":
         return _handle_list_parties(event)
     if route == "POST /v1/operator/parties/{id}/approve":

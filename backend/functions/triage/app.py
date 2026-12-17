@@ -74,7 +74,7 @@ def _geocode_location(location_text: str) -> tuple[float | None, float | None, f
     lower = location_text.lower().strip()
     bias_lat = get_float_env("GEO_BIAS_LAT", 30.9010)
     bias_lon = get_float_env("GEO_BIAS_LON", 75.8573)
-    service_radius_km = get_float_env("SERVICE_AREA_RADIUS_KM", 50.0)
+    service_radius_km = get_float_env("SERVICE_AREA_RADIUS_KM", 35.0)
 
     # Known local Ludhiana landmarks (exact match)
     if lower in _LUDHIANA_LANDMARKS:

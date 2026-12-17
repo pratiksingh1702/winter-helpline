@@ -35,10 +35,13 @@ Parameters:
     Default: '75.8573'
   ServiceAreaRadiusKm:
     Type: String
-    Default: '50'
+    Default: '35'
   PurgeDelaySeconds:
     Type: String
     Default: '30'
+  SnsPlatformAppArn:
+    Type: String
+    Default: ''
 
 Globals:
   Function:
@@ -68,6 +71,7 @@ Globals:
         GEO_BIAS_LON: !Ref GeoBiasLon
         SLA_SCALE_DEFAULT: '1.0'
         NOTIFIER_MODE: log
+        SNS_PLATFORM_APP_ARN: !Ref SnsPlatformAppArn
         STATE_MACHINE_ARN: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
         PURGE_STATE_MACHINE_ARN: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-purge-${Stage}
         SERVICE_AREA_RADIUS_KM: !Ref ServiceAreaRadiusKm
@@ -414,6 +418,12 @@ Resources:
             TableName: !Ref PartiesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
         - LambdaInvokePolicy:
             FunctionName: !Ref ExtractFunction
         - S3WritePolicy:
@@ -486,6 +496,12 @@ Resources:
             TableName: !Ref TicketsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
         - S3ReadPolicy:
             BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
         - S3WritePolicy:
@@ -533,6 +549,12 @@ Resources:
             TableName: !Ref TicketsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
         - LambdaInvokePolicy:
             FunctionName: !Ref ExtractFunction
       Events:
@@ -576,6 +598,12 @@ Resources:
             TableName: !Ref TicketsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
         - S3ReadPolicy:
             BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
         - LambdaInvokePolicy:
@@ -617,6 +645,12 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
+        - Statement:
+            - Effect: Allow
+              Action:
                 - geo-places:Geocode
               Resource: '*'
         - Statement:
@@ -647,6 +681,12 @@ Resources:
             TableName: !Ref PartiesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
 
   LifecycleStepsLogGroup:
     Type: AWS::Logs::LogGroup
@@ -668,6 +708,12 @@ Resources:
             TableName: !Ref PartiesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
 
   TicketLifecycleStateMachine:
     Type: AWS::Serverless::StateMachine
@@ -708,6 +754,12 @@ Resources:
             TableName: !Ref PartiesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
         - LambdaInvokePolicy:
             FunctionName: !Ref ScoresFunction
         - Statement:
@@ -804,6 +856,12 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
+        - Statement:
+            - Effect: Allow
+              Action:
                 - states:StartExecution
               Resource:
                 - !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
@@ -813,6 +871,11 @@ Resources:
               Action:
                 - cognito-idp:AdminAddUserToGroup
               Resource: !GetAtt UserPool.Arn
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+              Resource: '*'
       Events:
         OpQueue:
           Type: HttpApi
@@ -894,6 +957,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        OpAttachRecording:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}/attach-recording
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
 
   DevLogGroup:
     Type: AWS::Logs::LogGroup
@@ -921,6 +992,12 @@ Resources:
             TableName: !Ref OffersTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
         - LambdaInvokePolicy:
             FunctionName: !Ref ExtractFunction
       Events:
@@ -965,6 +1042,12 @@ Resources:
             TableName: !Ref TicketsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
       Events:
         CreateOffer:
           Type: HttpApi
@@ -1058,6 +1141,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        ConfirmCampaignPledge:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/campaigns/{id}/pledges/{pledge_id}/confirm
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
 
   ScoresLogGroup:
     Type: AWS::Logs::LogGroup
@@ -1134,6 +1225,12 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
+                - sns:CreatePlatformEndpoint
+                - sns:Publish
+              Resource: '*'
+        - Statement:
+            - Effect: Allow
+              Action:
                 - s3:DeleteObject
               Resource: !Sub arn:aws:s3:::wh-audio-${Stage}-${AWS::AccountId}/*
       Events:
@@ -1154,6 +1251,50 @@ Resources:
             FunctionName: !Ref PurgeFunction
       Tags:
         project: winter-helpline
+
+  RecordingIngestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-recording-ingest-${Stage}
+      RetentionInDays: 7
+
+  RecordingIngestFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: RecordingIngestLogGroup
+    Properties:
+      FunctionName: !Sub wh-recording-ingest-${Stage}
+      CodeUri: functions/recording_ingest/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - S3ReadPolicy:
+            BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        - S3WritePolicy:
+            BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+              Resource: '*'
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PhoneHashSaltParam}
+      Events:
+        S3Inbox:
+          Type: S3
+          Properties:
+            Bucket: !Ref AudioBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: inbox/recordings/
 
 Outputs:
   ApiUrl:

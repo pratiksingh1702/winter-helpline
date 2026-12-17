@@ -9,7 +9,7 @@ A **missed-call and app-based winter helpline** built on **AWS** and **Flutter**
    - **Phone (no smartphone/data):** Missed call → Android phone bridge (`POST /v1/intake/missed-call`) → `NEEDS_DETAILS` ticket → Operator calls back with consent → recording uploaded to S3.
    - **App / Web (Flutter):** Guest taps **"I need help"** (voice, text, or quick keywords + GPS/landmark) → receives a private tracking token.
 2. **Understand & Triage:** S3 → **Amazon Transcribe** (`hi-IN` / `en-IN`) → **EventBridge** → **Extract** (Bedrock Converse primary, transparent `rule_fallback` on Free Plan) → **Triage** (112 emergency rules, **Amazon Location `geo-places`** geocoding, geohash).
-3. **10-Minute Dispatch Lifecycle:** **AWS Step Functions** runs Wave 1 (top 3 NGOs) and Wave 2 (top 5 NGOs) using geohash neighbor scoring.
+3. **10-Minute Dispatch Lifecycle:** **AWS Step Functions** runs Wave 1 (top 3 NGOs) and Wave 2 (top 5 NGOs) using geohash neighbor scoring (`600s` at `sla_scale=1.0`, tested to NGO claim at `+2m04s` under `sla_scale=1.0` and full escalation in `66s`–`67s` at `sla_scale=0.1`).
 4. **Atomic Claim & Close:** First approved NGO to claim wins atomically (`DynamoDB` conditional write; concurrent second claim gets `409 CONFLICT`). Caller sees helper NGO name and confirms outcome. Unclaimed tickets escalate to a human operator.
 
 ## AWS Services Used
