@@ -383,13 +383,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                   decoration: BoxDecoration(
                     gradient: RadialGradient(
                       center: Alignment.center,
-                      radius: 0.95,
+                      radius: 0.90,
                       colors: [
-                        Colors.white.withValues(alpha: 0.14),
-                        Colors.white.withValues(alpha: 0.45),
-                        Colors.white.withValues(alpha: 0.88),
+                        Colors.white.withValues(alpha: 0.28),
+                        Colors.white.withValues(alpha: 0.68),
+                        Colors.white.withValues(alpha: 0.97),
                       ],
-                      stops: const [0.0, 0.55, 1.0],
+                      stops: const [0.0, 0.50, 1.0],
                     ),
                   ),
                 ),
