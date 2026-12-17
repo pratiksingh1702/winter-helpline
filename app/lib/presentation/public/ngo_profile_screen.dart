@@ -99,9 +99,7 @@ class _NgoProfileDetailScreenState extends ConsumerState<NgoProfileDetailScreen>
                               options: MapOptions(initialCenter: point, initialZoom: 13.5),
                               children: [
                                 TileLayer(
-                                  urlTemplate:
-                                      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-                                  subdomains: const ['a', 'b', 'c', 'd'],
+                                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                                   userAgentPackageName: 'org.winterhelpline.app',
                                 ),
                                 CircleLayer(
