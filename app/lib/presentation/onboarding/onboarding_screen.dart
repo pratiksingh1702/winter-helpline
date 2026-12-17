@@ -284,81 +284,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
     );
   }
 
-  void _openPinDetailSheet(MapPinItem pin) {
-    final style = _pinStyle(pin.pinType);
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _GlassSheet(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: style.$2.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(style.$1, color: style.$2, size: 22),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        style.$3,
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: style.$2),
-                      ),
-                      Text(
-                        pin.title,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.navy),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (pin.description.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(pin.description, style: const TextStyle(fontSize: 13, color: AppColors.slate)),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      await ref.read(dioProvider).post('/v1/public/pins/${pin.pinId}/resolve', data: {});
-                      await _loadPins();
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                    },
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Mark Cleared / Helped'),
-                  ),
-                ),
-                if (pin.pinType == 'NEED_HELP') ...[
-                  const SizedBox(width: 10),
-                  FilledButton(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      context.go('/need-help');
-                    },
-                    style: FilledButton.styleFrom(backgroundColor: AppColors.needPrimary),
-                    child: const Text('Respond'),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _openLookupSheet() {
     final idCtrl = TextEditingController();
     final tokCtrl = TextEditingController();
@@ -615,10 +540,13 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
                       width: 60,
                       height: 60,
                       child: GestureDetector(
-                        onTap: () => _openPinDetailSheet(pin),
-                        child: _AnimatedPinAvatar(
-                          pinType: pin.pinType,
-                          pulse: _ensurePulseCtrl(),
+                        onTap: () => context.push('/pins/${pin.pinId}', extra: pin),
+                        child: Hero(
+                          tag: 'pin_avatar_${pin.pinId}',
+                          child: _AnimatedPinAvatar(
+                            pinType: pin.pinType,
+                            pulse: _ensurePulseCtrl(),
+                          ),
                         ),
                       ),
                     );

@@ -1,6 +1,4 @@
 # Secrets & environment
-.env
-.env.*
 *.pem
 *.key
 *credentials*.json
@@ -43,5 +41,6 @@ app/ios/Pods/
 # OS / IDE
 .DS_Store
 Thumbs.db
-.vscode/
 .idea/
+config.bat
+node_modules

@@ -12,6 +12,8 @@ from wh_common.ids import generate_ulid
 from wh_common.models import error_response, json_response
 
 
+import utils.transport
+import utils.session
 def _parse_body(event: dict[str, Any]) -> dict[str, Any]:
     raw = event.get("body") or "{}"
     return raw if isinstance(raw, dict) else json.loads(raw)

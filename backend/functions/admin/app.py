@@ -16,6 +16,8 @@ from wh_common.geo import encode_geohash
 from wh_common.logging_utils import get_logger, log_event
 from wh_common.models import TicketStatus, error_response, is_valid_transition, json_response
 
+import utils.transport
+import utils.session
 logger = get_logger(__name__)
 
 

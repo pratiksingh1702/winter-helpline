@@ -9,6 +9,7 @@ import '../../presentation/offer_help/offer_help_screen.dart';
 import '../../presentation/onboarding/onboarding_screen.dart';
 import '../../presentation/operator/operator_console_screen.dart';
 import '../../presentation/public/ngo_profile_screen.dart';
+import '../../presentation/public/pin_detail_screen.dart';
 import '../../presentation/public/public_screens.dart';
 
 CustomTransitionPage<void> _smoothPage(GoRouterState state, Widget child) {
@@ -65,6 +66,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           NgoProfileDetailScreen(
             partyId: s.pathParameters['id']!,
             initialProfile: s.extra is NgoPublicProfile ? s.extra as NgoPublicProfile : null,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/pins/:id',
+        pageBuilder: (c, s) => _smoothPage(
+          s,
+          PinDetailScreen(
+            pinId: s.pathParameters['id']!,
+            initialPin: s.extra is MapPinItem ? s.extra as MapPinItem : null,
           ),
         ),
       ),
