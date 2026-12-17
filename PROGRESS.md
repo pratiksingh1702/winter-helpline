@@ -37,11 +37,11 @@
 - [x] Pass **Checkpoint 4** and push to GitHub
 
 ## Phase 5: Hardening & Backend Freeze
-- [ ] Rate limits, CORS, IAM least-privilege review, dev endpoints gated
-- [ ] Full E2E suite (E1–E14) + `openapi.yaml` sync
-- [ ] Test at least 3 real phone-quality Hindi recordings
-- [ ] `scripts/teardown.sh` verified
-- [ ] Pass **Checkpoint 5 (Backend Freeze)** and push to GitHub
+- [x] Rate limits, CORS, IAM least-privilege review, dev endpoints gated
+- [x] Full E2E suite (E1–E14) + `openapi.yaml` sync
+- [ ] Test at least 3 real phone-quality Hindi recordings (pending human recordings)
+- [x] `scripts/teardown.sh` verified
+- [x] Pass **Checkpoint 5 (Backend Freeze)** and push to GitHub
 
 ## Phase 6: Flutter Application
 - [ ] **6A:** Project foundation (Riverpod, Dio, go_router) + guest Need Help text flow

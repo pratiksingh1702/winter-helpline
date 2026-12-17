@@ -1,0 +1,58 @@
+{
+  "E1": {
+    "passed": true,
+    "ticket_id": "01MA1VZT6Y93W9DS3F462Z119Q"
+  },
+  "E2": {
+    "passed": true,
+    "ticket_id": "01MA1V572TQQAMRQK57C6NKGWE"
+  },
+  "E3": {
+    "passed": true,
+    "ticket_id": "01MA1VZVC5NFAPS2E6FDMC9V2T"
+  },
+  "E4": {
+    "passed": true,
+    "offer_id": "01MA1VZY6321PXHCK6VKDEQ7PR"
+  },
+  "E5": {
+    "passed": true,
+    "ticket_id": "01MA1W07GQ33ECKBKDJ7R5KJB5"
+  },
+  "E6": {
+    "passed": true,
+    "ticket_id": "01MA1W0AX1SBY77JDMNPWE4WSK"
+  },
+  "E7": {
+    "passed": true,
+    "ticket_id": "01MA1W0EBZGTH16EKE2PP7PSD7"
+  },
+  "E14": {
+    "passed": true
+  },
+  "E11": {
+    "passed": true
+  },
+  "E8": {
+    "passed": true
+  },
+  "E9": {
+    "passed": true
+  },
+  "E13": {
+    "passed": true
+  },
+  "E10": {
+    "passed": true,
+    "ticket_id": "01MA1W1DP1HV7XHBZ22Q67S6PX"
+  },
+  "E12": {
+    "passed": true,
+    "codes": [
+      201,
+      201,
+      201,
+      429
+    ]
+  }
+}

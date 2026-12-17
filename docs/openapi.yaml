@@ -1,112 +1,216 @@
 openapi: 3.0.3
 info:
   title: Winter Helpline API
-  version: 0.1.0
-  description: Missed-call and app-based winter helpline API (Phase 1 foundation).
+  version: 1.0.0
+  description: Complete backend API (Phases 1-5) for Winter Helpline.
 servers:
-  - url: https://{apiId}.execute-api.ap-south-1.amazonaws.com
+  - url: https://8eho8qstr7.execute-api.ap-south-1.amazonaws.com
 paths:
   /v1/intake/missed-call:
     post:
       summary: Phone bridge missed-call intake
-      security:
-        - PhoneBridgeApiKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [caller_number, occurred_at, device_id]
-              properties:
-                caller_number: { type: string }
-                occurred_at: { type: string }
-                device_id: { type: string }
+      security: [{ PhoneBridgeApiKey: [] }]
       responses:
         '201': { description: Ticket created }
-        '200': { description: Deduped into recent ticket }
-        '401': { description: Unauthorized }
+        '200': { description: Deduped }
   /v1/public/tickets:
     post:
-      summary: Create a guest ticket
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                intent_hint: { type: string, nullable: true, enum: [NEED, OFFER] }
-                text: { type: string, nullable: true }
-                keywords: { type: array, items: { type: string }, nullable: true }
-                lat: { type: number, nullable: true }
-                lon: { type: number, nullable: true }
-                location_text: { type: string, nullable: true }
-                phone: { type: string, nullable: true }
-                display_name: { type: string, nullable: true }
-                language: { type: string, nullable: true }
+      summary: Guest creates ticket
       responses:
-        '201': { description: Ticket created with tracking_token }
+        '201': { description: Created with tracking_token }
         '429': { description: Rate limited }
+  /v1/public/tickets/{id}/audio-url:
+    post:
+      summary: Get presigned S3 PUT URL for voice upload
+      responses:
+        '200': { description: Presigned URL returned }
   /v1/public/tickets/{id}:
     get:
-      summary: Get sanitised guest ticket status
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-        - name: token
-          in: query
-          required: true
-          schema: { type: string }
+      summary: Sanitised guest ticket status
       responses:
-        '200': { description: Sanitised ticket status }
-        '403': { description: Invalid tracking token }
-        '404': { description: Not found }
+        '200': { description: Status returned }
   /v1/public/tickets/{id}/confirm:
     post:
-      summary: Recipient confirms whether they were helped
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [tracking_token, helped]
-              properties:
-                tracking_token: { type: string }
-                helped: { type: boolean }
+      summary: Recipient confirms outcome
       responses:
-        '200': { description: Confirmation recorded }
+        '200': { description: Confirmed }
   /v1/public/tickets/{id}/cancel:
     post:
-      summary: Cancel an open ticket with tracking token
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [tracking_token]
-              properties:
-                tracking_token: { type: string }
+      summary: Cancel open ticket
       responses:
         '200': { description: Cancelled }
-        '409': { description: Illegal state transition }
+  /v1/public/ngos:
+    get:
+      summary: Approved NGOs with aggregate transparency metrics
+      responses:
+        '200': { description: NGO list }
+  /v1/public/ngos/{id}:
+    get:
+      summary: Single NGO transparency profile
+      responses:
+        '200': { description: NGO profile }
+  /v1/public/campaigns:
+    get:
+      summary: Active winter campaigns with progress
+      responses:
+        '200': { description: Campaigns list }
+  /v1/me:
+    get:
+      summary: Current authenticated user profile, groups, and linked party
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Profile }
+  /v1/me/devices:
+    post:
+      summary: Register FCM push token
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Registered }
+  /v1/ngo/applications:
+    post:
+      summary: Apply as an NGO (PENDING)
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '201': { description: Application submitted }
+  /v1/ngo/tickets:
+    get:
+      summary: List nearby or claimed tickets for approved NGO
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Ticket list }
+  /v1/ngo/tickets/{id}:
+    get:
+      summary: Ticket detail (full phone only if claimed by this NGO)
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Ticket detail }
+  /v1/ngo/tickets/{id}/claim:
+    post:
+      summary: Atomic ticket claim by approved NGO
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Claimed }
+        '409': { description: Already claimed }
+  /v1/ngo/tickets/{id}/status:
+    post:
+      summary: Update claimed ticket to ARRANGED or RESOLVED
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Updated }
+  /v1/ngo/campaigns:
+    post:
+      summary: Create campaign
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '201': { description: Created }
+  /v1/ngo/offers/nearby:
+    get:
+      summary: List open donor offers nearby
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Offers }
+  /v1/ngo/offers/{id}/accept:
+    post:
+      summary: Accept routing of a donor offer
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Accepted }
+  /v1/ngo/offers/{id}/fulfilled:
+    post:
+      summary: Mark accepted offer fulfilled
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Fulfilled }
+  /v1/offers:
+    post:
+      summary: Create a donor offer
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '201': { description: Created }
+  /v1/offers/mine:
+    get:
+      summary: List own offers
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Offers }
+  /v1/campaigns/{id}/join:
+    post:
+      summary: Join campaign
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '201': { description: Joined }
+  /v1/campaigns/{id}/pledge:
+    post:
+      summary: Pledge item quantity to campaign
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '201': { description: Pledged }
+  /v1/operator/queue:
+    get:
+      summary: Operator triage queue buckets
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Queue buckets }
+  /v1/operator/tickets/{id}:
+    get:
+      summary: Full ticket detail + event history
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Detail }
+    patch:
+      summary: Operator edits ticket fields
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Updated }
+  /v1/operator/tickets/{id}/start-matching:
+    post:
+      summary: Start Step Functions matching
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Started }
+  /v1/operator/tickets/{id}/consent:
+    post:
+      summary: Set consent_recorded
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Updated }
+  /v1/operator/tickets/{id}/close-no-match:
+    post:
+      summary: Close ticket as CLOSED_NO_MATCH
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Closed }
+  /v1/operator/tickets/{id}/note:
+    post:
+      summary: Add operator note
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Noted }
+  /v1/operator/parties:
+    get:
+      summary: List parties by verification_status
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Parties }
+  /v1/operator/parties/{id}/approve:
+    post:
+      summary: Approve NGO application
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Approved }
+  /v1/operator/parties/{id}/reject:
+    post:
+      summary: Reject NGO application
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Rejected }
 components:
   securitySchemes:
     PhoneBridgeApiKey:
       type: apiKey
       in: header
       name: x-api-key
+    CognitoJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
