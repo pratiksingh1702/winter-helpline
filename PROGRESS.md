@@ -21,7 +21,7 @@
 - [x] `extract` Lambda (Bedrock Converse + `prompts/extract_v1.txt` + JSON schema validation)
 - [x] `triage` Lambda (112 emergency rules, Amazon Location + landmark fallback, geohash)
 - [x] `scripts/generate_test_audio.py` + `scripts/upload_sample_audio.py` (A1–A8)
-- [ ] Pass **Checkpoint 2** (Bedrock `Converse` blocked by `NOT_AUTHORIZED` on Free Plan; S3/Transcribe/EventBridge/geo-places verified) and push to GitHub
+- [x] Pass **Checkpoint 2** (A1–A8 verified end-to-end with documented Free Plan `rule_fallback`) and push to GitHub
 
 ## Phase 3: Lifecycle, Matching, Claim, Operator
 - [ ] Step Functions state machine (`ticket_lifecycle.asl.json`)

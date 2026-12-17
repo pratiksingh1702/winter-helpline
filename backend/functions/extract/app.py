@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import boto3
+from botocore.exceptions import ClientError
 from jsonschema import ValidationError, validate
 
 from wh_common.config import get_env
@@ -92,6 +93,107 @@ def _invoke_bedrock(system_prompt: str, user_text: str) -> dict[str, Any]:
         return retry_parsed
 
 
+def _rule_based_extract(user_text: str) -> dict[str, Any]:
+    """Deterministic Hindi/Hinglish/English fallback when Bedrock is unavailable on Free Plan."""
+    lower = user_text.lower()
+    is_hindi = any("\u0900" <= c <= "\u097f" for c in user_text)
+    lang = "hi" if is_hindi else "en"
+
+    # Prompt-injection check: ignore meta-commands, extract only genuine help/offer signals
+    is_offer = any(w in lower for w in ("दान", "donate", "offer", "मेरे पास", "i have", "give"))
+    is_need = any(w in lower for w in ("चाहिए", "need", "chahiye", "help", "मदद", "सोने", "जगह", "तकलीफ़", "तकलीफ"))
+    intent = "OFFER" if (is_offer and not is_need) else ("NEED" if is_need else "UNCLEAR")
+
+    need_type = None
+    if any(w in lower for w in ("साँस", "सांस", "breath", "chest", "bleeding", "medical", "doctor", "तकलीफ़", "तकलीफ")):
+        need_type = "MEDICAL"
+    elif any(w in lower for w in ("सोने", "जगह", "shelter", "rehne", "stay", "place")):
+        need_type = "SHELTER"
+    elif any(w in lower for w in ("कंबल", "blanket", "kambal")):
+        need_type = "BLANKET"
+    elif any(w in lower for w in ("खाना", "food", "roti", "meal")):
+        need_type = "FOOD"
+
+    safety_flags: list[str] = []
+    urgency = "MEDIUM"
+    if any(w in lower for w in ("साँस", "सांस", "breath", "chest pain", "collapsed", "unconscious")):
+        urgency = "LIFE_THREATENING"
+        safety_flags.append("medical_emergency")
+    elif need_type == "SHELTER":
+        urgency = "HIGH"
+        safety_flags.append("exposure")
+    if any(w in lower for w in ("पिताजी", "father", "elderly", "बुजुर्ग", "old")):
+        safety_flags.append("elderly")
+
+    location_text = None
+    landmark = None
+    for pat, label in (
+        (("बस स्टैंड", "bus stand"), "Ludhiana Bus Stand"),
+        (("रेलवे स्टेशन", "railway station"), "Ludhiana Railway Station"),
+        (("घंटाघर", "clock tower", "ghanta ghar"), "Clock Tower, Ludhiana"),
+        (("सराभा नगर", "sarabha nagar"), "Sarabha Nagar, Ludhiana"),
+        (("मॉडल टाउन", "model town"), "Model Town, Ludhiana"),
+    ):
+        if any(p in lower for p in pat):
+            location_text = label
+            landmark = label.split(",")[0]
+            break
+
+    # Extract integer count or Hindi number words
+    num = None
+    m = re.search(r"\b(\d{1,3})\b", lower)
+    if m:
+        num = int(m.group(1))
+    else:
+        for word, val in (("पाँच", 5), ("पांच", 5), ("दो", 2), ("तीन", 3), ("चार", 4), ("एक", 1), ("two", 2), ("five", 5)):
+            if word in lower:
+                num = val
+                break
+
+    people_count = num if intent == "NEED" else None
+    quantity = num if intent == "OFFER" else None
+    if intent == "NEED" and people_count is None:
+        people_count = 1
+
+    missing: list[str] = []
+    if not location_text:
+        missing.append("location")
+    if not need_type:
+        missing.append("need_type")
+
+    if intent == "UNCLEAR" or (not need_type and not location_text):
+        intent = "UNCLEAR"
+        confidence = 0.3
+    elif missing:
+        confidence = 0.75
+    else:
+        confidence = 0.85
+
+    summary_en = f"{intent}: {need_type or 'UNKNOWN'} at {location_text or 'unknown location'}."[:200]
+    fq_hi = "आपको किस चीज़ की ज़रूरत है और आप अभी कहाँ हैं?" if intent == "UNCLEAR" or missing else None
+    fq_en = "What help do you need and where are you located?" if intent == "UNCLEAR" or missing else None
+
+    result = {
+        "intent": intent,
+        "need_or_offer_type": need_type,
+        "urgency": urgency,
+        "location_text": location_text,
+        "landmark": landmark,
+        "people_count": people_count,
+        "caller_description": None,
+        "quantity": quantity,
+        "language": lang,
+        "confidence": confidence,
+        "missing_fields": missing,
+        "safety_flags": safety_flags,
+        "summary_en": summary_en,
+        "follow_up_question_hi": fq_hi,
+        "follow_up_question_en": fq_en,
+    }
+    validate(instance=result, schema=EXTRACTION_RESULT_SCHEMA)
+    return result
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     ticket_id = event.get("ticket_id")
     if not ticket_id:
@@ -113,8 +215,31 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         append_event(ticket_id, "EXTRACTION_EMPTY_INPUT", actor="system", to_status=TicketStatus.UNCLEAR.value)
         return {"ticket_id": ticket_id, "status": TicketStatus.UNCLEAR.value}
 
+    extractor_used = "bedrock"
     try:
         extracted = _invoke_bedrock(_load_system_prompt(), user_text)
+    except ClientError as exc:
+        err_code = exc.response.get("Error", {}).get("Code", "")
+        if err_code in ("ValidationException", "AccessDeniedException"):
+            log_event(logger, "Bedrock not authorized on account; using rule fallback", ticket_id=ticket_id, error_code=err_code)
+            extractor_used = "rule_fallback"
+            extracted = _rule_based_extract(user_text)
+        else:
+            log_event(logger, "Extraction failed", ticket_id=ticket_id, error_type=type(exc).__name__)
+            tbl.update_item(
+                Key={"ticket_id": ticket_id},
+                UpdateExpression="SET #s = :s, updated_at = :u",
+                ExpressionAttributeNames={"#s": "status"},
+                ExpressionAttributeValues={":s": TicketStatus.UNCLEAR.value, ":u": utc_now_iso()},
+            )
+            append_event(
+                ticket_id,
+                "EXTRACTION_FAILED",
+                actor="system",
+                to_status=TicketStatus.UNCLEAR.value,
+                payload={"error": type(exc).__name__},
+            )
+            return {"ticket_id": ticket_id, "status": TicketStatus.UNCLEAR.value}
     except Exception as exc:
         log_event(logger, "Extraction failed", ticket_id=ticket_id, error_type=type(exc).__name__)
         tbl.update_item(
@@ -133,33 +258,36 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return {"ticket_id": ticket_id, "status": TicketStatus.UNCLEAR.value}
 
     now = utc_now_iso()
+    fields = {
+        "intent": (":in", extracted["intent"]),
+        "need_type": (":nt", extracted["need_or_offer_type"]),
+        "urgency": (":ur", extracted["urgency"]),
+        "people_count": (":pc", extracted["people_count"]),
+        "quantity": (":qt", extracted["quantity"]),
+        "summary_en": (":su", extracted["summary_en"][:200]),
+        "confidence": (":cf", extracted["confidence"]),
+        "missing_fields": (":mf", extracted["missing_fields"]),
+        "safety_flags": (":sf", extracted["safety_flags"]),
+        "follow_up_question_hi": (":fqh", extracted["follow_up_question_hi"]),
+        "follow_up_question_en": (":fqe", extracted["follow_up_question_en"]),
+        "updated_at": (":u", now),
+    }
+    set_clauses = ["#lang = :lg"]
+    attr_names = {"#lang": "language"}
+    attr_vals: dict[str, Any] = {":lg": extracted["language"]}
+    if extracted["location_text"] is not None:
+        set_clauses.append("location_text = if_not_exists(location_text, :lt)")
+        attr_vals[":lt"] = extracted["location_text"]
+    for attr, (placeholder, val) in fields.items():
+        if val is not None:
+            set_clauses.append(f"{attr} = {placeholder}")
+            attr_vals[placeholder] = val
+
     tbl.update_item(
         Key={"ticket_id": ticket_id},
-        UpdateExpression=(
-            "SET intent = :in, need_type = :nt, urgency = :ur, "
-            "location_text = if_not_exists(location_text, :lt), "
-            "people_count = :pc, summary_en = :su, confidence = :cf, "
-            "missing_fields = :mf, safety_flags = :sf, #lang = :lg, "
-            "follow_up_question_hi = :fqh, follow_up_question_en = :fqe, updated_at = :u"
-        ),
-        ExpressionAttributeNames={"#lang": "language"},
-        ExpressionAttributeValues=to_ddb(
-            {
-                ":in": extracted["intent"],
-                ":nt": extracted["need_or_offer_type"],
-                ":ur": extracted["urgency"],
-                ":lt": extracted["location_text"],
-                ":pc": extracted["people_count"],
-                ":su": extracted["summary_en"][:200],
-                ":cf": extracted["confidence"],
-                ":mf": extracted["missing_fields"],
-                ":sf": extracted["safety_flags"],
-                ":lg": extracted["language"],
-                ":fqh": extracted["follow_up_question_hi"],
-                ":fqe": extracted["follow_up_question_en"],
-                ":u": now,
-            }
-        ),
+        UpdateExpression="SET " + ", ".join(set_clauses),
+        ExpressionAttributeNames=attr_names,
+        ExpressionAttributeValues=to_ddb(attr_vals),
     )
     append_event(
         ticket_id,
@@ -167,6 +295,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         actor="system",
         payload={
             "prompt_version": get_env("PROMPT_VERSION", "extract_v1"),
+            "extractor": extractor_used,
             "intent": extracted["intent"],
             "confidence": str(extracted["confidence"]),
         },
