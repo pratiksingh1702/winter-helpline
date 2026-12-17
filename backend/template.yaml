@@ -666,6 +666,9 @@ Resources:
       FunctionName: !Sub wh-claim-${Stage}
       CodeUri: functions/claim/
       Handler: app.lambda_handler
+      Environment:
+        Variables:
+          SCORES_FUNCTION_NAME: !Ref ScoresFunction
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref TicketsTable
@@ -673,6 +676,8 @@ Resources:
             TableName: !Ref PartiesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ScoresFunction
       Events:
         GetMe:
           Type: HttpApi
@@ -890,6 +895,176 @@ Resources:
             ApiId: !Ref WinterHttpApi
             Path: /v1/dev/reset-demo
             Method: POST
+
+  OffersLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-offers-${Stage}
+      RetentionInDays: 7
+
+  OffersFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: OffersLogGroup
+    Properties:
+      FunctionName: !Sub wh-offers-${Stage}
+      CodeUri: functions/offers/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref OffersTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+      Events:
+        CreateOffer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/offers
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        MyOffers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/offers/mine
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoNearbyOffers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/offers/nearby
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoAcceptOffer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/offers/{id}/accept
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoFulfillOffer:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/offers/{id}/fulfilled
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  CampaignsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-campaigns-${Stage}
+      RetentionInDays: 7
+
+  CampaignsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: CampaignsLogGroup
+    Properties:
+      FunctionName: !Sub wh-campaigns-${Stage}
+      CodeUri: functions/campaigns/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref CampaignsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PledgesTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PartiesTable
+      Events:
+        PublicCampaigns:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/campaigns
+            Method: GET
+        NgoCreateCampaign:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/campaigns
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        JoinCampaign:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/campaigns/{id}/join
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        PledgeCampaign:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/campaigns/{id}/pledge
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  ScoresLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-scores-${Stage}
+      RetentionInDays: 7
+
+  ScoresFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ScoresLogGroup
+    Properties:
+      FunctionName: !Sub wh-scores-${Stage}
+      CodeUri: functions/scores/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PartiesTable
+      Events:
+        DailyScores:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 day)
+
+  PublicApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-public-api-${Stage}
+      RetentionInDays: 7
+
+  PublicApiFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: PublicApiLogGroup
+    Properties:
+      FunctionName: !Sub wh-public-api-${Stage}
+      CodeUri: functions/public_api/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref PartiesTable
+      Events:
+        PublicNgos:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/ngos
+            Method: GET
+        PublicNgoDetail:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/ngos/{id}
+            Method: GET
 
 Outputs:
   ApiUrl:

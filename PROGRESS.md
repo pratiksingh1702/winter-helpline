@@ -31,10 +31,10 @@
 - [x] Pass **Checkpoint 3** and push to GitHub
 
 ## Phase 4: Donors, Campaigns, Scores, Transparency
-- [ ] Donor `offers` matching & NGO accept/fulfill flow
-- [ ] `campaigns` & `pledges`
-- [ ] `scores` Lambda + public NGO transparency endpoints
-- [ ] Pass **Checkpoint 4** and push to GitHub
+- [x] Donor `offers` matching & NGO accept/fulfill flow
+- [x] `campaigns` & `pledges`
+- [x] `scores` Lambda + public NGO transparency endpoints
+- [x] Pass **Checkpoint 4** and push to GitHub
 
 ## Phase 5: Hardening & Backend Freeze
 - [ ] Rate limits, CORS, IAM least-privilege review, dev endpoints gated
