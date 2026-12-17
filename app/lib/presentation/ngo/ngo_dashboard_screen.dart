@@ -157,7 +157,7 @@ class _NgoDashboardScreenState extends ConsumerState<NgoDashboardScreen> {
                       return Card(
                         child: ListTile(
                           title: Text('${t.needType ?? 'NEED'} • ${t.locationText ?? 'Ludhiana'}'),
-                          subtitle: Text('${t.summaryEn ?? ''}\nPhone: ${t.callerPhoneMasked ?? 'hidden'} • Urgency: ${t.urgency ?? ''}'),
+                          subtitle: Text('${t.summaryEn ?? ''}\nPhone: ${(t.callerPhoneMasked == null || t.callerPhoneMasked!.isEmpty) ? 'Hidden until claimed' : t.callerPhoneMasked} • Urgency: ${t.urgency ?? ''}'),
                           isThreeLine: true,
                           trailing: FilledButton(
                             onPressed: () => _claim(t.ticketId),

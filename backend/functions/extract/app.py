@@ -40,7 +40,10 @@ def _read_input_text(ticket: dict[str, Any]) -> str:
     if ticket.get("raw_text"):
         parts.append(str(ticket["raw_text"]))
     if ticket.get("keywords"):
-        parts.append("Keywords: " + ", ".join(str(k) for k in ticket["keywords"]))
+        kw_str = ", ".join(str(k) for k in ticket["keywords"])
+        parts.append(
+            f"User selected quick-help keywords (treat as NEED unless offer/donate is indicated): {kw_str}"
+        )
     if ticket.get("location_text"):
         parts.append("Location hint: " + str(ticket["location_text"]))
     if ticket.get("transcript_key"):

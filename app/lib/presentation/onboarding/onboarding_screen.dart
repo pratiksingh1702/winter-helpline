@@ -102,8 +102,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Signed in as ${auth.email ?? ""}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text('Groups: ${auth.groups.join(", ")}'),
+                        Text(
+                          auth.email != null ? 'Signed in as ${auth.email}' : 'Loading profile...',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        if (auth.groups.isNotEmpty) Text('Groups: ${auth.groups.join(", ")}'),
                         const SizedBox(height: 12),
                         Wrap(
                           spacing: 10,

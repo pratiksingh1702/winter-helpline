@@ -283,6 +283,38 @@ def _handle_ngo_status(event: dict[str, Any], claims: dict[str, Any]) -> dict[st
     return json_response(200, {"ticket_id": ticket_id, "status": target})
 
 
+def _handle_ngo_availability(event: dict[str, Any], claims: dict[str, Any]) -> dict[str, Any]:
+    party, err = _require_approved_ngo(claims)
+    if err:
+        return err
+    body = _parse_body(event)
+    clauses = []
+    vals: dict[str, Any] = {}
+    if "available" in body:
+        clauses.append("available = :av")
+        vals[":av"] = bool(body["available"])
+    if "capacity_open_slots" in body:
+        clauses.append("capacity_open_slots = :cap")
+        vals[":cap"] = max(0, int(body["capacity_open_slots"]))
+    if not clauses:
+        return error_response(400, "VALIDATION_ERROR", "Provide available or capacity_open_slots")
+    resp = parties_table().update_item(
+        Key={"party_id": party["party_id"]},
+        UpdateExpression="SET " + ", ".join(clauses),
+        ExpressionAttributeValues=vals,
+        ReturnValues="ALL_NEW",
+    )
+    attrs = resp["Attributes"]
+    return json_response(
+        200,
+        {
+            "party_id": party["party_id"],
+            "available": bool(attrs.get("available", True)),
+            "capacity_open_slots": int(attrs.get("capacity_open_slots", 0)),
+        },
+    )
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     route_key = event.get("routeKey", "")
     claims = get_jwt_claims(event)
@@ -303,4 +335,6 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         return _handle_ngo_claim(event, claims)
     if route_key == "POST /v1/ngo/tickets/{id}/status":
         return _handle_ngo_status(event, claims)
+    if route_key == "PATCH /v1/ngo/availability":
+        return _handle_ngo_availability(event, claims)
     return error_response(404, "NOT_FOUND", f"Unsupported route: {route_key}")

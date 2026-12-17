@@ -772,6 +772,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoJwtAuthorizer
+        NgoAvailability:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/availability
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
 
   AdminLogGroup:
     Type: AWS::Logs::LogGroup

@@ -14,8 +14,8 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final auth = ref.read(authProvider);
       final loc = state.matchedLocation;
-      if (loc.startsWith('/ngo') && !auth.isAuthenticated) return '/';
-      if (loc.startsWith('/operator') && (!auth.isAuthenticated || !auth.isOperator)) return '/';
+      if ((loc == '/ngo' || loc.startsWith('/ngo/')) && !auth.isAuthenticated) return '/';
+      if ((loc == '/operator' || loc.startsWith('/operator/')) && (!auth.isAuthenticated || !auth.isOperator)) return '/';
       return null;
     },
     routes: [
