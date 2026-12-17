@@ -9,11 +9,11 @@
 - [x] Push to GitHub remote
 
 ## Phase 1: Foundations & Text Path
-- [ ] `backend/template.yaml` (DynamoDB tables, Cognito, HTTP API, `wh_common` layer)
-- [ ] `intake` Lambda (missed-call, public ticket create, status) + `events` + safe logging
-- [ ] `docs/openapi.yaml` (v1) + `scripts/simulate_missed_call.py`
-- [ ] Unit tests (`geo`, `ids`, `models`, `logging_utils`)
-- [ ] Pass **Checkpoint 1** and push to GitHub
+- [x] `backend/template.yaml` (DynamoDB tables, Cognito, HTTP API, `wh_common` layer)
+- [x] `intake` Lambda (missed-call, public ticket create, status) + `events` + safe logging
+- [x] `docs/openapi.yaml` (v1) + `scripts/simulate_missed_call.py`
+- [x] Unit tests (`geo`, `ids`, `models`, `logging_utils`)
+- [x] Pass **Checkpoint 1** and push to GitHub
 
 ## Phase 2: Voice & Understanding Pipeline
 - [ ] S3 audio bucket (7-day lifecycle) + presign endpoint

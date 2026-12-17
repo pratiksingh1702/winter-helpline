@@ -1,0 +1,112 @@
+openapi: 3.0.3
+info:
+  title: Winter Helpline API
+  version: 0.1.0
+  description: Missed-call and app-based winter helpline API (Phase 1 foundation).
+servers:
+  - url: https://{apiId}.execute-api.ap-south-1.amazonaws.com
+paths:
+  /v1/intake/missed-call:
+    post:
+      summary: Phone bridge missed-call intake
+      security:
+        - PhoneBridgeApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [caller_number, occurred_at, device_id]
+              properties:
+                caller_number: { type: string }
+                occurred_at: { type: string }
+                device_id: { type: string }
+      responses:
+        '201': { description: Ticket created }
+        '200': { description: Deduped into recent ticket }
+        '401': { description: Unauthorized }
+  /v1/public/tickets:
+    post:
+      summary: Create a guest ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                intent_hint: { type: string, nullable: true, enum: [NEED, OFFER] }
+                text: { type: string, nullable: true }
+                keywords: { type: array, items: { type: string }, nullable: true }
+                lat: { type: number, nullable: true }
+                lon: { type: number, nullable: true }
+                location_text: { type: string, nullable: true }
+                phone: { type: string, nullable: true }
+                display_name: { type: string, nullable: true }
+                language: { type: string, nullable: true }
+      responses:
+        '201': { description: Ticket created with tracking_token }
+        '429': { description: Rate limited }
+  /v1/public/tickets/{id}:
+    get:
+      summary: Get sanitised guest ticket status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: token
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Sanitised ticket status }
+        '403': { description: Invalid tracking token }
+        '404': { description: Not found }
+  /v1/public/tickets/{id}/confirm:
+    post:
+      summary: Recipient confirms whether they were helped
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tracking_token, helped]
+              properties:
+                tracking_token: { type: string }
+                helped: { type: boolean }
+      responses:
+        '200': { description: Confirmation recorded }
+  /v1/public/tickets/{id}/cancel:
+    post:
+      summary: Cancel an open ticket with tracking token
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tracking_token]
+              properties:
+                tracking_token: { type: string }
+      responses:
+        '200': { description: Cancelled }
+        '409': { description: Illegal state transition }
+components:
+  securitySchemes:
+    PhoneBridgeApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key

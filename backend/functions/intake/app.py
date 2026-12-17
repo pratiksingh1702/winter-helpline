@@ -1,0 +1,347 @@
+"""Intake Lambda: missed-call webhook, public guest ticket create, status, confirm, cancel."""
+
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+import boto3
+from boto3.dynamodb.conditions import Key
+from jsonschema import ValidationError, validate
+
+from wh_common.auth import verify_phone_bridge_api_key
+from wh_common.config import get_env, get_ssm_parameter
+from wh_common.db import parties_table, tickets_table, to_ddb
+from wh_common.events import append_event, utc_now_iso
+from wh_common.geo import encode_geohash
+from wh_common.ids import (
+    generate_tracking_token,
+    generate_ulid,
+    hash_phone,
+    normalize_phone_e164,
+    verify_token,
+)
+from wh_common.logging_utils import get_logger, log_event
+from wh_common.models import (
+    Channel,
+    TicketStatus,
+    error_response,
+    is_valid_transition,
+    json_response,
+)
+from wh_common.schemas import (
+    CANCEL_TICKET_SCHEMA,
+    CONFIRM_TICKET_SCHEMA,
+    MISSED_CALL_SCHEMA,
+    PUBLIC_TICKET_CREATE_SCHEMA,
+)
+
+logger = get_logger(__name__)
+
+_STATUS_MESSAGES = {
+    TicketStatus.NEEDS_DETAILS.value: "We received your missed call. An operator will call you back shortly.",
+    TicketStatus.EXTRACTING.value: "We received your request and are reviewing the details.",
+    TicketStatus.UNCLEAR.value: "An operator is reviewing your request and may contact you for details.",
+    TicketStatus.TRIAGED.value: "Your request is ready and we are finding nearby NGOs.",
+    TicketStatus.MATCHING.value: "Looking for nearby verified NGOs to help.",
+    TicketStatus.NOTIFIED.value: "Nearby verified NGOs have been notified.",
+    TicketStatus.CLAIMED.value: "An NGO has accepted your request and is arranging help.",
+    TicketStatus.ARRANGED.value: "Help has been arranged by the NGO.",
+    TicketStatus.RESOLVED.value: "This request has been marked as completed.",
+    TicketStatus.ESCALATED.value: "No NGO has claimed yet; a human operator is following up.",
+    TicketStatus.CLOSED_NO_MATCH.value: "Sorry, no nearby NGO was available to take this request.",
+    TicketStatus.CANCELLED.value: "This request has been cancelled.",
+}
+
+
+def _parse_body(event: dict[str, Any]) -> dict[str, Any]:
+    raw = event.get("body") or "{}"
+    if isinstance(raw, dict):
+        return raw
+    return json.loads(raw)
+
+
+def _get_salt() -> str:
+    param_name = get_env("PHONE_HASH_SALT_PARAM")
+    return get_ssm_parameter(param_name, with_decryption=True)
+
+
+def _handle_missed_call(event: dict[str, Any]) -> dict[str, Any]:
+    if not verify_phone_bridge_api_key(event.get("headers")):
+        return error_response(401, "UNAUTHORIZED", "Invalid or missing API key")
+
+    try:
+        body = _parse_body(event)
+        validate(instance=body, schema=MISSED_CALL_SCHEMA)
+        e164 = normalize_phone_e164(body["caller_number"])
+    except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+        return error_response(400, "VALIDATION_ERROR", str(exc))
+
+    salt = _get_salt()
+    c_hash = hash_phone(e164, salt)
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    tbl = tickets_table()
+    recent = tbl.query(
+        IndexName="caller-created",
+        KeyConditionExpression=Key("caller_hash").eq(c_hash) & Key("created_at").gte(cutoff),
+        ScanIndexForward=False,
+        Limit=1,
+    ).get("Items", [])
+
+    if recent:
+        existing = recent[0]
+        append_event(
+            existing["ticket_id"],
+            "MISSED_CALL_DEDUPED",
+            actor="phone_bridge",
+            payload={"device_id": body["device_id"], "occurred_at": body["occurred_at"]},
+        )
+        log_event(logger, "Missed call deduped", ticket_id=existing["ticket_id"])
+        return json_response(
+            200,
+            {
+                "ticket_id": existing["ticket_id"],
+                "status": existing["status"],
+                "deduped": True,
+            },
+        )
+
+    now = utc_now_iso()
+    ticket_id = generate_ulid()
+    item = {
+        "ticket_id": ticket_id,
+        "status": TicketStatus.NEEDS_DETAILS.value,
+        "channel": Channel.MISSED_CALL.value,
+        "caller_phone": e164,
+        "caller_hash": c_hash,
+        "consent_recorded": False,
+        "created_at": now,
+        "updated_at": now,
+        "demo": False,
+    }
+    tbl.put_item(Item=to_ddb(item))
+    append_event(
+        ticket_id,
+        "TICKET_CREATED",
+        actor="phone_bridge",
+        to_status=TicketStatus.NEEDS_DETAILS.value,
+        payload={"channel": Channel.MISSED_CALL.value, "device_id": body["device_id"]},
+    )
+    log_event(logger, "Missed-call ticket created", ticket_id=ticket_id)
+    return json_response(
+        201,
+        {
+            "ticket_id": ticket_id,
+            "status": TicketStatus.NEEDS_DETAILS.value,
+            "deduped": False,
+        },
+    )
+
+
+def _handle_public_create(event: dict[str, Any]) -> dict[str, Any]:
+    try:
+        body = _parse_body(event)
+        validate(instance=body, schema=PUBLIC_TICKET_CREATE_SCHEMA)
+        e164 = normalize_phone_e164(body["phone"]) if body.get("phone") else None
+    except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+        return error_response(400, "VALIDATION_ERROR", str(exc))
+
+    tbl = tickets_table()
+    c_hash = None
+    if e164:
+        c_hash = hash_phone(e164, _get_salt())
+        hour_ago = (datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        recent_count = tbl.query(
+            IndexName="caller-created",
+            KeyConditionExpression=Key("caller_hash").eq(c_hash) & Key("created_at").gte(hour_ago),
+            Select="COUNT",
+        ).get("Count", 0)
+        if recent_count >= 3:
+            return error_response(429, "RATE_LIMITED", "Too many requests from this phone number. Please try later.")
+
+    raw_token, token_hash = generate_tracking_token()
+    now = utc_now_iso()
+    ticket_id = generate_ulid()
+    has_text = bool(body.get("text") or body.get("keywords"))
+    channel = Channel.APP_TEXT.value if has_text else Channel.APP_VOICE.value
+
+    item: dict[str, Any] = {
+        "ticket_id": ticket_id,
+        "status": TicketStatus.EXTRACTING.value,
+        "channel": channel,
+        "tracking_token_hash": token_hash,
+        "consent_recorded": False,
+        "created_at": now,
+        "updated_at": now,
+        "demo": False,
+    }
+    if body.get("intent_hint"):
+        item["intent"] = body["intent_hint"]
+    if body.get("text"):
+        item["raw_text"] = body["text"]
+    if body.get("keywords"):
+        item["keywords"] = body["keywords"]
+    if body.get("location_text"):
+        item["location_text"] = body["location_text"]
+    if body.get("lat") is not None and body.get("lon") is not None:
+        lat = float(body["lat"])
+        lon = float(body["lon"])
+        item["lat"] = lat
+        item["lon"] = lon
+        item["geohash5"] = encode_geohash(lat, lon, 5)
+        item["geohash7"] = encode_geohash(lat, lon, 7)
+    if e164 and c_hash:
+        item["caller_phone"] = e164
+        item["caller_hash"] = c_hash
+    if body.get("display_name"):
+        item["caller_display_name"] = body["display_name"]
+    if body.get("language"):
+        item["language"] = body["language"]
+
+    tbl.put_item(Item=to_ddb(item))
+    append_event(
+        ticket_id,
+        "TICKET_CREATED",
+        actor="guest",
+        to_status=TicketStatus.EXTRACTING.value,
+        payload={"channel": channel},
+    )
+
+    extract_fn = os.environ.get("EXTRACT_FUNCTION_NAME", "")
+    if has_text and extract_fn:
+        boto3.client("lambda").invoke(
+            FunctionName=extract_fn,
+            InvocationType="Event",
+            Payload=json.dumps({"ticket_id": ticket_id}).encode("utf-8"),
+        )
+
+    log_event(logger, "Public ticket created", ticket_id=ticket_id, channel=channel)
+    return json_response(
+        201,
+        {
+            "ticket_id": ticket_id,
+            "tracking_token": raw_token,
+            "status": TicketStatus.EXTRACTING.value,
+        },
+    )
+
+
+def _handle_public_status(event: dict[str, Any]) -> dict[str, Any]:
+    ticket_id = (event.get("pathParameters") or {}).get("id")
+    token = (event.get("queryStringParameters") or {}).get("token", "")
+    if not ticket_id:
+        return error_response(400, "VALIDATION_ERROR", "Missing ticket id")
+
+    item = tickets_table().get_item(Key={"ticket_id": ticket_id}).get("Item")
+    if not item:
+        return error_response(404, "NOT_FOUND", "Ticket not found")
+    if not verify_token(token, item.get("tracking_token_hash", "")):
+        return error_response(403, "FORBIDDEN", "Invalid tracking token")
+
+    helper_name = None
+    if item.get("claimed_by_party_id"):
+        party = parties_table().get_item(Key={"party_id": item["claimed_by_party_id"]}).get("Item")
+        if party:
+            helper_name = party.get("name")
+
+    status = item["status"]
+    return json_response(
+        200,
+        {
+            "ticket_id": ticket_id,
+            "status": status,
+            "message": _STATUS_MESSAGES.get(status, "Request is being processed."),
+            "helper_name": helper_name,
+            "show_112_notice": item.get("urgency") == "LIFE_THREATENING",
+            "recipient_confirmed": item.get("recipient_confirmed"),
+            "created_at": item.get("created_at"),
+            "updated_at": item.get("updated_at"),
+            "demo": bool(item.get("demo", False)),
+        },
+    )
+
+
+def _handle_public_confirm(event: dict[str, Any]) -> dict[str, Any]:
+    ticket_id = (event.get("pathParameters") or {}).get("id")
+    try:
+        body = _parse_body(event)
+        validate(instance=body, schema=CONFIRM_TICKET_SCHEMA)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        return error_response(400, "VALIDATION_ERROR", str(exc))
+
+    tbl = tickets_table()
+    item = tbl.get_item(Key={"ticket_id": ticket_id}).get("Item")
+    if not item:
+        return error_response(404, "NOT_FOUND", "Ticket not found")
+    if not verify_token(body["tracking_token"], item.get("tracking_token_hash", "")):
+        return error_response(403, "FORBIDDEN", "Invalid tracking token")
+
+    now = utc_now_iso()
+    tbl.update_item(
+        Key={"ticket_id": ticket_id},
+        UpdateExpression="SET recipient_confirmed = :rc, updated_at = :u",
+        ExpressionAttributeValues={":rc": body["helped"], ":u": now},
+    )
+    append_event(
+        ticket_id,
+        "RECIPIENT_CONFIRMED",
+        actor="guest",
+        payload={"helped": body["helped"]},
+    )
+    return json_response(200, {"ticket_id": ticket_id, "recipient_confirmed": body["helped"]})
+
+
+def _handle_public_cancel(event: dict[str, Any]) -> dict[str, Any]:
+    ticket_id = (event.get("pathParameters") or {}).get("id")
+    try:
+        body = _parse_body(event)
+        validate(instance=body, schema=CANCEL_TICKET_SCHEMA)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        return error_response(400, "VALIDATION_ERROR", str(exc))
+
+    tbl = tickets_table()
+    item = tbl.get_item(Key={"ticket_id": ticket_id}).get("Item")
+    if not item:
+        return error_response(404, "NOT_FOUND", "Ticket not found")
+    if not verify_token(body["tracking_token"], item.get("tracking_token_hash", "")):
+        return error_response(403, "FORBIDDEN", "Invalid tracking token")
+
+    current_status = item["status"]
+    if not is_valid_transition(current_status, TicketStatus.CANCELLED.value):
+        return error_response(
+            409,
+            "ILLEGAL_TRANSITION",
+            f"Cannot cancel ticket in status {current_status}",
+        )
+
+    now = utc_now_iso()
+    tbl.update_item(
+        Key={"ticket_id": ticket_id},
+        UpdateExpression="SET #s = :s, updated_at = :u",
+        ExpressionAttributeNames={"#s": "status"},
+        ExpressionAttributeValues={":s": TicketStatus.CANCELLED.value, ":u": now},
+    )
+    append_event(
+        ticket_id,
+        "TICKET_CANCELLED",
+        actor="guest",
+        from_status=current_status,
+        to_status=TicketStatus.CANCELLED.value,
+    )
+    return json_response(200, {"ticket_id": ticket_id, "status": TicketStatus.CANCELLED.value})
+
+
+def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    route_key = event.get("routeKey", "")
+    if route_key == "POST /v1/intake/missed-call":
+        return _handle_missed_call(event)
+    if route_key == "POST /v1/public/tickets":
+        return _handle_public_create(event)
+    if route_key == "GET /v1/public/tickets/{id}":
+        return _handle_public_status(event)
+    if route_key == "POST /v1/public/tickets/{id}/confirm":
+        return _handle_public_confirm(event)
+    if route_key == "POST /v1/public/tickets/{id}/cancel":
+        return _handle_public_cancel(event)
+    return error_response(404, "NOT_FOUND", f"Unsupported route: {route_key}")

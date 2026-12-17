@@ -1,0 +1,386 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Winter Helpline backend (serverless, ap-south-1)
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+  PhoneHashSaltParam:
+    Type: String
+    Default: /winter-helpline/dev/phone-hash-salt
+  PhoneBridgeApiKeyParam:
+    Type: String
+    Default: /winter-helpline/dev/phone-bridge-api-key
+  EnableDevEndpoints:
+    Type: String
+    Default: 'true'
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Layers:
+      - !Ref WhCommonLayer
+    Environment:
+      Variables:
+        STAGE: !Ref Stage
+        TICKETS_TABLE: !Ref TicketsTable
+        PARTIES_TABLE: !Ref PartiesTable
+        OFFERS_TABLE: !Ref OffersTable
+        EVENTS_TABLE: !Ref EventsTable
+        CAMPAIGNS_TABLE: !Ref CampaignsTable
+        PLEDGES_TABLE: !Ref PledgesTable
+        PHONE_HASH_SALT_PARAM: !Ref PhoneHashSaltParam
+        PHONE_BRIDGE_API_KEY_PARAM: !Ref PhoneBridgeApiKeyParam
+        ENABLE_DEV_ENDPOINTS: !Ref EnableDevEndpoints
+    Tags:
+      project: winter-helpline
+
+Resources:
+  # ---------------- HTTP API ----------------
+  WinterHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - x-api-key
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+      Auth:
+        Authorizers:
+          CognitoJwtAuthorizer:
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}
+              audience:
+                - !Ref UserPoolClient
+            IdentitySource: $request.header.Authorization
+      Tags:
+        project: winter-helpline
+
+  # ---------------- Cognito ----------------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub wh-users-${Stage}
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          RequireUppercase: false
+      UserPoolTags:
+        project: winter-helpline
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub wh-app-client-${Stage}
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+
+  UserGroupUser:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: user
+      UserPoolId: !Ref UserPool
+
+  UserGroupNgo:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: ngo
+      UserPoolId: !Ref UserPool
+
+  UserGroupOperator:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: operator
+      UserPoolId: !Ref UserPool
+
+  UserGroupAdmin:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: admin
+      UserPoolId: !Ref UserPool
+
+  # ---------------- DynamoDB Tables ----------------
+  TicketsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-tickets-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: ticket_id
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+        - AttributeName: geohash5
+          AttributeType: S
+        - AttributeName: caller_hash
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ticket_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: status-created
+          KeySchema:
+            - AttributeName: status
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: geo5-created
+          KeySchema:
+            - AttributeName: geohash5
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: caller-created
+          KeySchema:
+            - AttributeName: caller_hash
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  PartiesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-parties-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: party_id
+          AttributeType: S
+        - AttributeName: geohash5
+          AttributeType: S
+        - AttributeName: cognito_sub
+          AttributeType: S
+      KeySchema:
+        - AttributeName: party_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: geo5-type
+          KeySchema:
+            - AttributeName: geohash5
+              KeyType: HASH
+            - AttributeName: party_id
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: sub
+          KeySchema:
+            - AttributeName: cognito_sub
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  OffersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-offers-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: offer_id
+          AttributeType: S
+        - AttributeName: geohash5
+          AttributeType: S
+        - AttributeName: status_created
+          AttributeType: S
+      KeySchema:
+        - AttributeName: offer_id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: geo5-status
+          KeySchema:
+            - AttributeName: geohash5
+              KeyType: HASH
+            - AttributeName: status_created
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-events-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: ticket_id
+          AttributeType: S
+        - AttributeName: ts_ulid
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ticket_id
+          KeyType: HASH
+        - AttributeName: ts_ulid
+          KeyType: RANGE
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  CampaignsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-campaigns-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: campaign_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: campaign_id
+          KeyType: HASH
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  PledgesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub wh-pledges-${Stage}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: campaign_id
+          AttributeType: S
+        - AttributeName: pledge_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: campaign_id
+          KeyType: HASH
+        - AttributeName: pledge_id
+          KeyType: RANGE
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
+  # ---------------- Shared Layer ----------------
+  WhCommonLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub wh-common-${Stage}
+      ContentUri: layers/common/python/
+      CompatibleRuntimes:
+        - python3.12
+    Metadata:
+      BuildMethod: python3.12
+
+  # ---------------- Functions ----------------
+  IntakeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-intake-${Stage}
+      RetentionInDays: 7
+
+  IntakeFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: IntakeLogGroup
+    Properties:
+      FunctionName: !Sub wh-intake-${Stage}
+      CodeUri: functions/intake/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource:
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PhoneHashSaltParam}
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PhoneBridgeApiKeyParam}
+      Events:
+        MissedCall:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/intake/missed-call
+            Method: POST
+        PublicCreateTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/tickets
+            Method: POST
+        PublicGetTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/tickets/{id}
+            Method: GET
+        PublicConfirmTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/tickets/{id}/confirm
+            Method: POST
+        PublicCancelTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/tickets/{id}/cancel
+            Method: POST
+
+Outputs:
+  ApiUrl:
+    Description: HTTP API endpoint URL
+    Value: !Sub https://${WinterHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  TicketsTableName:
+    Value: !Ref TicketsTable
+  PartiesTableName:
+    Value: !Ref PartiesTable
+  EventsTableName:
+    Value: !Ref EventsTable
