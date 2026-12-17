@@ -718,13 +718,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Single
                                   decoration: BoxDecoration(
                                     color: Colors.white.withValues(alpha: 0.88),
                                     borderRadius: BorderRadius.circular(26),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AppColors.navy.withValues(alpha: 0.10),
-                                        blurRadius: 24,
-                                        offset: const Offset(0, 8),
-                                      ),
-                                    ],
+                                    border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.95),
+                                      width: 1.2,
+                                    ),
                                   ),
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
@@ -842,13 +839,10 @@ class _GlassPill extends StatelessWidget {
               padding: padding,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.navy.withValues(alpha: 0.08),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.95),
+                  width: 1.2,
+                ),
               ),
               child: child,
             ),
