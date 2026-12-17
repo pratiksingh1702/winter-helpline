@@ -16,9 +16,11 @@ class OnboardingScreen extends ConsumerStatefulWidget {
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with SingleTickerProviderStateMixin {
   final _ticketsRepo = LocalTicketsRepository();
   final _mapController = MapController();
+  late final AnimationController _zoomCtrl;
+  Animation<double>? _zoomAnim;
 
   bool _overlaysVisible = true;
   List<SavedGuestTicket> _recentTickets = [];
@@ -35,7 +37,30 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   @override
   void initState() {
     super.initState();
+    _zoomCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
+    _zoomCtrl.addListener(() {
+      if (_zoomAnim != null) {
+        _mapController.move(_mapController.camera.center, _zoomAnim!.value);
+      }
+    });
     _loadInitial();
+  }
+
+  @override
+  void dispose() {
+    _zoomCtrl.dispose();
+    super.dispose();
+  }
+
+  void _setOverlaysVisible(bool visible) {
+    if (_overlaysVisible == visible) return;
+    setState(() => _overlaysVisible = visible);
+    final startZoom = _mapController.camera.zoom;
+    final targetZoom = visible ? 12.8 : 13.6;
+    _zoomAnim = Tween<double>(begin: startZoom, end: targetZoom).animate(
+      CurvedAnimation(parent: _zoomCtrl, curve: Curves.easeOutCubic),
+    );
+    _zoomCtrl.forward(from: 0);
   }
 
   Future<void> _loadInitial() async {
@@ -288,9 +313,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             options: MapOptions(
               initialCenter: _ludhianaCenter,
               initialZoom: 12.8,
-              onTap: (_, _) {
-                setState(() => _overlaysVisible = !_overlaysVisible);
-              },
+              onTap: (_, _) => _setOverlaysVisible(!_overlaysVisible),
             ),
             children: [
               TileLayer(
@@ -349,15 +372,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ],
           ),
 
-          // Full-map soft fade when overlay components are active (animates away when exploring map)
+          // Radial map vignette: subtle fade at center, stronger fade toward edges
           Positioned.fill(
             child: IgnorePointer(
               child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 280),
+                duration: const Duration(milliseconds: 300),
                 curve: Curves.easeOutCubic,
                 opacity: _overlaysVisible ? 1 : 0,
-                child: Container(
-                  color: Colors.white.withValues(alpha: 0.38),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.center,
+                      radius: 0.95,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.14),
+                        Colors.white.withValues(alpha: 0.45),
+                        Colors.white.withValues(alpha: 0.88),
+                      ],
+                      stops: const [0.0, 0.55, 1.0],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -468,7 +502,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               const Spacer(),
                               if (_ngos.isNotEmpty)
                                 _GlassPill(
-                                  onTap: () => setState(() => _overlaysVisible = false),
+                                  onTap: () => _setOverlaysVisible(false),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -583,7 +617,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 20),
                   child: _GlassPill(
-                    onTap: () => setState(() => _overlaysVisible = true),
+                    onTap: () => _setOverlaysVisible(true),
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
