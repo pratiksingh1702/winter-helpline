@@ -15,6 +15,24 @@ Parameters:
   EnableDevEndpoints:
     Type: String
     Default: 'true'
+  BedrockRegion:
+    Type: String
+    Default: ap-south-1
+  BedrockModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+  PromptVersion:
+    Type: String
+    Default: extract_v1
+  ExtractMinConfidence:
+    Type: String
+    Default: '0.6'
+  GeoBiasLat:
+    Type: String
+    Default: '30.9010'
+  GeoBiasLon:
+    Type: String
+    Default: '75.8573'
 
 Globals:
   Function:
@@ -35,6 +53,13 @@ Globals:
         PHONE_HASH_SALT_PARAM: !Ref PhoneHashSaltParam
         PHONE_BRIDGE_API_KEY_PARAM: !Ref PhoneBridgeApiKeyParam
         ENABLE_DEV_ENDPOINTS: !Ref EnableDevEndpoints
+        AUDIO_BUCKET: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        BEDROCK_REGION: !Ref BedrockRegion
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        PROMPT_VERSION: !Ref PromptVersion
+        EXTRACT_MIN_CONFIDENCE: !Ref ExtractMinConfidence
+        GEO_BIAS_LAT: !Ref GeoBiasLat
+        GEO_BIAS_LON: !Ref GeoBiasLon
     Tags:
       project: winter-helpline
 
@@ -299,6 +324,48 @@ Resources:
         - Key: project
           Value: winter-helpline
 
+  # ---------------- S3 Audio Bucket ----------------
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods:
+              - PUT
+              - GET
+            AllowedOrigins:
+              - '*'
+            AllowedHeaders:
+              - '*'
+            MaxAge: 300
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireInbox7d
+            Prefix: inbox/
+            Status: Enabled
+            ExpirationInDays: 7
+          - Id: ExpireUploads7d
+            Prefix: uploads/
+            Status: Enabled
+            ExpirationInDays: 7
+          - Id: ExpireTranscripts7d
+            Prefix: transcripts/
+            Status: Enabled
+            ExpirationInDays: 7
+      Tags:
+        - Key: project
+          Value: winter-helpline
+
   # ---------------- Shared Layer ----------------
   WhCommonLayer:
     Type: AWS::Serverless::LayerVersion
@@ -324,6 +391,9 @@ Resources:
       FunctionName: !Sub wh-intake-${Stage}
       CodeUri: functions/intake/
       Handler: app.lambda_handler
+      Environment:
+        Variables:
+          EXTRACT_FUNCTION_NAME: !Ref ExtractFunction
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref TicketsTable
@@ -331,6 +401,10 @@ Resources:
             TableName: !Ref PartiesTable
         - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ExtractFunction
+        - S3WritePolicy:
+            BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
         - Statement:
             - Effect: Allow
               Action:
@@ -351,6 +425,12 @@ Resources:
             ApiId: !Ref WinterHttpApi
             Path: /v1/public/tickets
             Method: POST
+        PublicAudioUrl:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/public/tickets/{id}/audio-url
+            Method: POST
         PublicGetTicket:
           Type: HttpApi
           Properties:
@@ -370,6 +450,142 @@ Resources:
             Path: /v1/public/tickets/{id}/cancel
             Method: POST
 
+  TranscribeStartLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-transcribe-start-${Stage}
+      RetentionInDays: 7
+
+  TranscribeStartFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TranscribeStartLogGroup
+    Properties:
+      FunctionName: !Sub wh-transcribe-start-${Stage}
+      CodeUri: functions/transcribe_start/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - S3ReadPolicy:
+            BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        - S3WritePolicy:
+            BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - transcribe:StartTranscriptionJob
+              Resource: '*'
+      Events:
+        S3Upload:
+          Type: S3
+          Properties:
+            Bucket: !Ref AudioBucket
+            Events: s3:ObjectCreated:*
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: uploads/
+
+  TranscribeDoneLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-transcribe-done-${Stage}
+      RetentionInDays: 7
+
+  TranscribeDoneFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TranscribeDoneLogGroup
+    Properties:
+      FunctionName: !Sub wh-transcribe-done-${Stage}
+      CodeUri: functions/transcribe_done/
+      Handler: app.lambda_handler
+      Environment:
+        Variables:
+          EXTRACT_FUNCTION_NAME: !Ref ExtractFunction
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ExtractFunction
+      Events:
+        TranscribeJobStateChange:
+          Type: EventBridgeRule
+          Properties:
+            Pattern:
+              source:
+                - aws.transcribe
+              detail-type:
+                - Transcribe Job State Change
+              detail:
+                TranscriptionJobStatus:
+                  - COMPLETED
+                  - FAILED
+
+  ExtractLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-extract-${Stage}
+      RetentionInDays: 7
+
+  ExtractFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ExtractLogGroup
+    Properties:
+      FunctionName: !Sub wh-extract-${Stage}
+      CodeUri: functions/extract/
+      Handler: app.lambda_handler
+      Timeout: 30
+      Environment:
+        Variables:
+          TRIAGE_FUNCTION_NAME: !Ref TriageFunction
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - S3ReadPolicy:
+            BucketName: !Sub wh-audio-${Stage}-${AWS::AccountId}
+        - LambdaInvokePolicy:
+            FunctionName: !Ref TriageFunction
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:Converse
+              Resource: '*'
+
+  TriageLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-triage-${Stage}
+      RetentionInDays: 7
+
+  TriageFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: TriageLogGroup
+    Properties:
+      FunctionName: !Sub wh-triage-${Stage}
+      CodeUri: functions/triage/
+      Handler: app.lambda_handler
+      Timeout: 20
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref OffersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - geo-places:Geocode
+              Resource: '*'
+
 Outputs:
   ApiUrl:
     Description: HTTP API endpoint URL
@@ -384,3 +600,5 @@ Outputs:
     Value: !Ref PartiesTable
   EventsTableName:
     Value: !Ref EventsTable
+  AudioBucketName:
+    Value: !Ref AudioBucket

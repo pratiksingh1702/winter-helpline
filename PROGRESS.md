@@ -16,12 +16,12 @@
 - [x] Pass **Checkpoint 1** and push to GitHub
 
 ## Phase 2: Voice & Understanding Pipeline
-- [ ] S3 audio bucket (7-day lifecycle) + presign endpoint
-- [ ] `transcribe_start` & `transcribe_done` (EventBridge)
-- [ ] `extract` Lambda (Bedrock Converse + `prompts/extract_v1.txt` + JSON schema validation)
-- [ ] `triage` Lambda (112 emergency rules, Amazon Location + landmark fallback, geohash)
-- [ ] `scripts/generate_test_audio.py` + `scripts/upload_sample_audio.py` (A1–A8)
-- [ ] Pass **Checkpoint 2** and push to GitHub
+- [x] S3 audio bucket (7-day lifecycle) + presign endpoint
+- [x] `transcribe_start` & `transcribe_done` (EventBridge)
+- [x] `extract` Lambda (Bedrock Converse + `prompts/extract_v1.txt` + JSON schema validation)
+- [x] `triage` Lambda (112 emergency rules, Amazon Location + landmark fallback, geohash)
+- [x] `scripts/generate_test_audio.py` + `scripts/upload_sample_audio.py` (A1–A8)
+- [ ] Pass **Checkpoint 2** (Bedrock `Converse` blocked by `NOT_AUTHORIZED` on Free Plan; S3/Transcribe/EventBridge/geo-places verified) and push to GitHub
 
 ## Phase 3: Lifecycle, Matching, Claim, Operator
 - [ ] Step Functions state machine (`ticket_lifecycle.asl.json`)

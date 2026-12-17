@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import boto3
+from botocore.config import Config
 from boto3.dynamodb.conditions import Key
 from jsonschema import ValidationError, validate
 
@@ -30,6 +31,7 @@ from wh_common.models import (
     json_response,
 )
 from wh_common.schemas import (
+    AUDIO_URL_REQUEST_SCHEMA,
     CANCEL_TICKET_SCHEMA,
     CONFIRM_TICKET_SCHEMA,
     MISSED_CALL_SCHEMA,
@@ -332,12 +334,47 @@ def _handle_public_cancel(event: dict[str, Any]) -> dict[str, Any]:
     return json_response(200, {"ticket_id": ticket_id, "status": TicketStatus.CANCELLED.value})
 
 
+def _handle_public_audio_url(event: dict[str, Any]) -> dict[str, Any]:
+    ticket_id = (event.get("pathParameters") or {}).get("id")
+    try:
+        body = _parse_body(event)
+        validate(instance=body, schema=AUDIO_URL_REQUEST_SCHEMA)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        return error_response(400, "VALIDATION_ERROR", str(exc))
+
+    item = tickets_table().get_item(Key={"ticket_id": ticket_id}).get("Item")
+    if not item:
+        return error_response(404, "NOT_FOUND", "Ticket not found")
+    if not verify_token(body["tracking_token"], item.get("tracking_token_hash", "")):
+        return error_response(403, "FORBIDDEN", "Invalid tracking token")
+
+    ctype = body["content_type"]
+    ext = ctype.split("/")[-1].replace("mpeg", "mp3")
+    key = f"uploads/{ticket_id}/audio.{ext}"
+    bucket = get_env("AUDIO_BUCKET")
+    region = get_env("AWS_REGION", "ap-south-1")
+    s3 = boto3.client(
+        "s3",
+        region_name=region,
+        endpoint_url=f"https://s3.{region}.amazonaws.com",
+        config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+    )
+    upload_url = s3.generate_presigned_url(
+        "put_object",
+        Params={"Bucket": bucket, "Key": key, "ContentType": ctype},
+        ExpiresIn=300,
+    )
+    return json_response(200, {"upload_url": upload_url, "key": key, "expires_in": 300})
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     route_key = event.get("routeKey", "")
     if route_key == "POST /v1/intake/missed-call":
         return _handle_missed_call(event)
     if route_key == "POST /v1/public/tickets":
         return _handle_public_create(event)
+    if route_key == "POST /v1/public/tickets/{id}/audio-url":
+        return _handle_public_audio_url(event)
     if route_key == "GET /v1/public/tickets/{id}":
         return _handle_public_status(event)
     if route_key == "POST /v1/public/tickets/{id}/confirm":
