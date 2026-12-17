@@ -349,6 +349,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             ],
           ),
 
+          // Full-map soft fade when overlay components are active (animates away when exploring map)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                opacity: _overlaysVisible ? 1 : 0,
+                child: Container(
+                  color: Colors.white.withValues(alpha: 0.38),
+                ),
+              ),
+            ),
+          ),
+
           // 2. Top soft fade gradient
           Positioned(
             top: 0,
