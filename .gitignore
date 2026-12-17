@@ -26,6 +26,8 @@ samconfig.toml.local
 # Generated / temp test artifacts
 backend/tests/samples/audio/*.mp3
 backend/tests/samples/audio/*.wav
+backend/tests/samples/audio/real/
+WhatsApp Ptt*.ogg
 !backend/tests/samples/audio/manifest.json
 
 # Flutter / Dart
