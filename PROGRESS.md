@@ -44,12 +44,12 @@
 - [x] Pass **Checkpoint 5 (Backend Freeze)** and push to GitHub
 
 ## Phase 6: Flutter Application
-- [ ] **6A:** Project foundation (Riverpod, Dio, go_router) + guest Need Help text flow
-- [ ] **6B:** Voice upload + NGO dashboard & atomic claim
-- [ ] **6C:** Operator web console
-- [ ] **6D:** Push notifications (SNS/FCM on Android)
-- [ ] **6E:** Offers, campaigns, transparency screens + demo UI polish
-- [ ] Push to GitHub
+- [x] **6A:** Project foundation (Riverpod, Dio, go_router) + guest Need Help text flow
+- [x] **6B:** Voice upload + NGO dashboard & atomic claim
+- [x] **6C:** Operator web console
+- [ ] **6D:** Push notifications (SNS/FCM on Android — requires human Firebase setup)
+- [x] **6E:** Offers, campaigns, transparency screens
+- [x] Push to GitHub
 
 ## Phase 7: Phone Bridge, Docs, Demo, Submission
 - [ ] `phone-bridge/README.md` + Tasker/MacroDroid + FolderSync test
