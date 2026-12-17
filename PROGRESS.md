@@ -24,11 +24,11 @@
 - [x] Pass **Checkpoint 2** (A1–A8 verified end-to-end with documented Free Plan `rule_fallback`) and push to GitHub
 
 ## Phase 3: Lifecycle, Matching, Claim, Operator
-- [ ] Step Functions state machine (`ticket_lifecycle.asl.json`)
-- [ ] `match`, `notify` (`LogNotifier`), `claim` (atomic), `lifecycle_steps`, `outcome`
-- [ ] NGO application & operator approval + operator queue/edit/consent/escalate endpoints
-- [ ] `scripts/seed_demo_data.py` (core)
-- [ ] Pass **Checkpoint 3** and push to GitHub
+- [x] Step Functions state machine (`ticket_lifecycle.asl.json`)
+- [x] `match`, `notify` (`LogNotifier`), `claim` (atomic), `lifecycle_steps`, `outcome`
+- [x] NGO application & operator approval + operator queue/edit/consent/escalate endpoints
+- [x] `scripts/seed_demo_data.py` (core)
+- [x] Pass **Checkpoint 3** and push to GitHub
 
 ## Phase 4: Donors, Campaigns, Scores, Transparency
 - [ ] Donor `offers` matching & NGO accept/fulfill flow

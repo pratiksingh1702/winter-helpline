@@ -60,6 +60,10 @@ Globals:
         EXTRACT_MIN_CONFIDENCE: !Ref ExtractMinConfidence
         GEO_BIAS_LAT: !Ref GeoBiasLat
         GEO_BIAS_LON: !Ref GeoBiasLon
+        SLA_SCALE_DEFAULT: '1.0'
+        NOTIFIER_MODE: log
+        STATE_MACHINE_ARN: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+        USER_POOL_ID: !Ref UserPool
     Tags:
       project: winter-helpline
 
@@ -585,6 +589,307 @@ Resources:
               Action:
                 - geo-places:Geocode
               Resource: '*'
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+
+  MatchLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-match-${Stage}
+      RetentionInDays: 7
+
+  MatchFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: MatchLogGroup
+    Properties:
+      FunctionName: !Sub wh-match-${Stage}
+      CodeUri: functions/match/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+
+  LifecycleStepsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-lifecycle-steps-${Stage}
+      RetentionInDays: 7
+
+  LifecycleStepsFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: LifecycleStepsLogGroup
+    Properties:
+      FunctionName: !Sub wh-lifecycle-steps-${Stage}
+      CodeUri: functions/lifecycle_steps/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+
+  TicketLifecycleStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub wh-ticket-lifecycle-${Stage}
+      DefinitionUri: statemachine/ticket_lifecycle.asl.json
+      DefinitionSubstitutions:
+        MatchFunctionArn: !GetAtt MatchFunction.Arn
+        LifecycleStepsFunctionArn: !GetAtt LifecycleStepsFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref MatchFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref LifecycleStepsFunction
+      Tags:
+        project: winter-helpline
+
+  ClaimLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-claim-${Stage}
+      RetentionInDays: 7
+
+  ClaimFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: ClaimLogGroup
+    Properties:
+      FunctionName: !Sub wh-claim-${Stage}
+      CodeUri: functions/claim/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+      Events:
+        GetMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/me
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        RegisterDevice:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/me/devices
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoApply:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/applications
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoTickets:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/tickets
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoTicketDetail:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/tickets/{id}
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoClaim:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/tickets/{id}/claim
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        NgoStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/ngo/tickets/{id}/status
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  AdminLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-admin-${Stage}
+      RetentionInDays: 7
+
+  AdminFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: AdminLogGroup
+    Properties:
+      FunctionName: !Sub wh-admin-${Stage}
+      CodeUri: functions/admin/
+      Handler: app.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - states:StartExecution
+              Resource: !Sub arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:wh-ticket-lifecycle-${Stage}
+        - Statement:
+            - Effect: Allow
+              Action:
+                - cognito-idp:AdminAddUserToGroup
+              Resource: !GetAtt UserPool.Arn
+      Events:
+        OpQueue:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/queue
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpGetTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpPatchTicket:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpStartMatching:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}/start-matching
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpConsent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}/consent
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpCloseNoMatch:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}/close-no-match
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpNote:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/tickets/{id}/note
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpListParties:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/parties
+            Method: GET
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpApproveParty:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/parties/{id}/approve
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+        OpRejectParty:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/operator/parties/{id}/reject
+            Method: POST
+            Auth:
+              Authorizer: CognitoJwtAuthorizer
+
+  DevLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/wh-dev-${Stage}
+      RetentionInDays: 7
+
+  DevFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: DevLogGroup
+    Properties:
+      FunctionName: !Sub wh-dev-${Stage}
+      CodeUri: functions/dev/
+      Handler: app.lambda_handler
+      Timeout: 30
+      Environment:
+        Variables:
+          EXTRACT_FUNCTION_NAME: !Ref ExtractFunction
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TicketsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref PartiesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref OffersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ExtractFunction
+      Events:
+        DevFromText:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/dev/tickets/from-text
+            Method: POST
+        DevTrace:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/dev/ticket/{id}/trace
+            Method: GET
+        DevReset:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/dev/reset-demo
+            Method: POST
 
 Outputs:
   ApiUrl:
@@ -602,3 +907,5 @@ Outputs:
     Value: !Ref EventsTable
   AudioBucketName:
     Value: !Ref AudioBucket
+  StateMachineArn:
+    Value: !Ref TicketLifecycleStateMachine

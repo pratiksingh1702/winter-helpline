@@ -1,0 +1,286 @@
+{
+  "Comment": "Winter Helpline 10-minute ticket lifecycle (parameterized by sla_scale)",
+  "StartAt": "ComputeWaits",
+  "States": {
+    "ComputeWaits": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "init",
+        "ticket_id.$": "$.ticket_id",
+        "sla_scale.$": "$.sla_scale"
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "Wave1"
+    },
+    "Wave1": {
+      "Type": "Task",
+      "Resource": "${MatchFunctionArn}",
+      "Parameters": {
+        "ticket_id.$": "$.ticket_id",
+        "wave": 1
+      },
+      "ResultPath": "$.wave1",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "Wait1"
+    },
+    "Wait1": {
+      "Type": "Wait",
+      "SecondsPath": "$.waits.wait1_seconds",
+      "Next": "Check1"
+    },
+    "Check1": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "check_claim",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "ResultPath": "$.claim_check",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "IsClaimed1"
+    },
+    "IsClaimed1": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.claim_check.claimed",
+          "BooleanEquals": true,
+          "Next": "ClaimedState"
+        }
+      ],
+      "Default": "Wave2"
+    },
+    "Wave2": {
+      "Type": "Task",
+      "Resource": "${MatchFunctionArn}",
+      "Parameters": {
+        "ticket_id.$": "$.ticket_id",
+        "wave": 2
+      },
+      "ResultPath": "$.wave2",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "Wait2"
+    },
+    "Wait2": {
+      "Type": "Wait",
+      "SecondsPath": "$.waits.wait2_seconds",
+      "Next": "Check2"
+    },
+    "Check2": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "check_claim",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "ResultPath": "$.claim_check",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "IsClaimed2"
+    },
+    "IsClaimed2": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.claim_check.claimed",
+          "BooleanEquals": true,
+          "Next": "ClaimedState"
+        }
+      ],
+      "Default": "OperatorAlert"
+    },
+    "OperatorAlert": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "operator_alert",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "ResultPath": "$.op_alert",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "Wait3"
+    },
+    "Wait3": {
+      "Type": "Wait",
+      "SecondsPath": "$.waits.wait3_seconds",
+      "Next": "Check3"
+    },
+    "Check3": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "check_claim",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "ResultPath": "$.claim_check",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "IsClaimed3"
+    },
+    "IsClaimed3": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.claim_check.claimed",
+          "BooleanEquals": true,
+          "Next": "ClaimedState"
+        }
+      ],
+      "Default": "FinalizeEscalated"
+    },
+    "FinalizeEscalated": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "finalize_escalated",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "End": true
+    },
+    "ClaimedState": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "on_claimed",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "ResultPath": "$.on_claimed",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "LifecycleError"
+        }
+      ],
+      "Next": "WaitArranged"
+    },
+    "WaitArranged": {
+      "Type": "Wait",
+      "SecondsPath": "$.waits.arranged_wait_seconds",
+      "Next": "CheckArranged"
+    },
+    "CheckArranged": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "check_arranged",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "End": true
+    },
+    "LifecycleError": {
+      "Type": "Task",
+      "Resource": "${LifecycleStepsFunctionArn}",
+      "Parameters": {
+        "action": "lifecycle_error",
+        "ticket_id.$": "$.ticket_id"
+      },
+      "End": true
+    }
+  }
+}

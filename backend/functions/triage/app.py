@@ -153,6 +153,18 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     else:
         next_status = TicketStatus.TRIAGED.value
 
+    sla_scale = float(ticket.get("sla_scale") or get_float_env("SLA_SCALE_DEFAULT", 1.0))
+    execution_arn = None
+    sm_arn = os.environ.get("STATE_MACHINE_ARN", "")
+    if next_status == TicketStatus.TRIAGED.value and intent == "NEED" and sm_arn:
+        sfn = boto3.client("stepfunctions", region_name=get_env("AWS_REGION", "ap-south-1"))
+        ex = sfn.start_execution(
+            stateMachineArn=sm_arn,
+            input=json.dumps({"ticket_id": ticket_id, "sla_scale": sla_scale}),
+        )
+        execution_arn = ex["executionArn"]
+        next_status = TicketStatus.MATCHING.value
+
     update_vals: dict[str, Any] = {
         ":s": next_status,
         ":ur": urgency,
@@ -161,6 +173,10 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         ":u": utc_now_iso(),
     }
     expr = "SET #s = :s, urgency = :ur, missing_fields = :mf, location_confidence = :lc, updated_at = :u"
+    if execution_arn:
+        expr += ", execution_arn = :ea, sla_scale = :sc"
+        update_vals[":ea"] = execution_arn
+        update_vals[":sc"] = sla_scale
     if lat is not None and lon is not None:
         expr += ", lat = :lat, lon = :lon, geohash5 = :gh5, geohash7 = :gh7"
         update_vals[":lat"] = lat
