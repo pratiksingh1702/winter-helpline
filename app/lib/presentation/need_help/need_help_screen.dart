@@ -4,11 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../../application/auth_provider.dart';
+import '../../core/location/location_helper.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/local_tickets_repository.dart';
@@ -56,22 +56,16 @@ class _NeedHelpScreenState extends ConsumerState<NeedHelpScreen> {
   }
 
   Future<void> _getGps() async {
-    try {
-      var perm = await Geolocator.checkPermission();
-      if (perm == LocationPermission.denied) {
-        perm = await Geolocator.requestPermission();
-      }
-      if (perm == LocationPermission.deniedForever) return;
-      final pos = await Geolocator.getCurrentPosition();
-      if (mounted) {
-        setState(() {
-          _lat = pos.latitude;
-          _lon = pos.longitude;
-          _error = null;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Could not get GPS; please type your location.');
+    final res = await LocationHelper.getCurrentLocation();
+    if (!mounted) return;
+    if (res.hasLocation) {
+      setState(() {
+        _lat = res.lat;
+        _lon = res.lon;
+        _error = null;
+      });
+    } else {
+      setState(() => _error = res.error ?? 'Could not get GPS; please type your location.');
     }
   }
 

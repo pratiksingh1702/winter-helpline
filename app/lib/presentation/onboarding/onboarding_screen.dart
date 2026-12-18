@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import '../../application/auth_provider.dart';
+import '../../core/location/location_helper.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/models.dart';
 import '../../data/repositories/local_tickets_repository.dart';
@@ -198,15 +198,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
                         ),
                         TextButton.icon(
                           onPressed: () async {
-                            try {
-                              var perm = await Geolocator.checkPermission();
-                              if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-                              if (perm == LocationPermission.deniedForever) return;
-                              final pos = await Geolocator.getCurrentPosition();
-                              final gps = LatLng(pos.latitude, pos.longitude);
+                            final res = await LocationHelper.getCurrentLocation();
+                            if (!ctx.mounted) return;
+                            if (res.hasLocation) {
+                              final gps = LatLng(res.lat!, res.lon!);
                               pickerMapCtrl.move(gps, 15.0);
                               setSheetState(() => target = gps);
-                            } catch (_) {}
+                            } else if (res.error != null) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(content: Text(res.error!)),
+                              );
+                            }
                           },
                           icon: const Icon(Icons.my_location_rounded, size: 16),
                           label: const Text('Use GPS'),
