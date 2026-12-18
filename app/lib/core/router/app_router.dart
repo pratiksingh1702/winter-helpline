@@ -5,6 +5,7 @@ import '../../application/auth_provider.dart';
 import '../../data/models/models.dart';
 import '../../presentation/need_help/need_help_screen.dart';
 import '../../presentation/ngo/ngo_dashboard_screen.dart';
+import '../../presentation/ngo/ngo_login_screen.dart';
 import '../../presentation/offer_help/offer_help_screen.dart';
 import '../../presentation/onboarding/onboarding_screen.dart';
 import '../../presentation/operator/operator_console_screen.dart';
@@ -37,8 +38,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final auth = ref.read(authProvider);
       final loc = state.matchedLocation;
-      if ((loc == '/ngo' || loc.startsWith('/ngo/')) && !auth.isAuthenticated) return '/';
-      if ((loc == '/operator' || loc.startsWith('/operator/')) && (!auth.isAuthenticated || !auth.isOperator)) return '/';
+      if ((loc == '/ngo' || loc.startsWith('/ngo/')) && !auth.isAuthenticated) return '/ngo-login';
       return null;
     },
     routes: [
@@ -55,6 +55,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: '/offer-help', pageBuilder: (c, s) => _smoothPage(s, const OfferHelpScreen())),
+      GoRoute(path: '/ngo-login', pageBuilder: (c, s) => _smoothPage(s, const NgoLoginScreen())),
       GoRoute(path: '/ngo', pageBuilder: (c, s) => _smoothPage(s, const NgoDashboardScreen())),
       GoRoute(path: '/operator', pageBuilder: (c, s) => _smoothPage(s, const OperatorConsoleScreen())),
       GoRoute(path: '/campaigns', pageBuilder: (c, s) => _smoothPage(s, const CampaignsScreen())),

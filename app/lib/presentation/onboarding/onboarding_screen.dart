@@ -325,141 +325,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
     );
   }
 
-  void _openStaffAuthSheet() {
-    final emailCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    String? error;
-    bool signingIn = false;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final auth = ref.watch(authProvider);
-          return _GlassSheet(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-              child: auth.isAuthenticated
-                  ? Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.verified_rounded, color: AppColors.ngoPrimary),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                auth.email ?? 'Signed in',
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () async {
-                                await ref.read(authProvider.notifier).signOut();
-                                if (ctx.mounted) Navigator.of(ctx).pop();
-                              },
-                              child: const Text('Sign Out'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: [
-                            FilledButton.icon(
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                context.go('/ngo');
-                              },
-                              icon: const Icon(Icons.apartment_rounded),
-                              label: const Text('NGO Dashboard'),
-                              style: FilledButton.styleFrom(backgroundColor: AppColors.ngoPrimary),
-                            ),
-                            if (auth.isOperator)
-                              FilledButton.icon(
-                                onPressed: () {
-                                  Navigator.of(ctx).pop();
-                                  context.go('/operator');
-                                },
-                                icon: const Icon(Icons.support_agent_rounded),
-                                label: const Text('Operator Console'),
-                                style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                              ),
-                          ],
-                        ),
-                      ],
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'NGO & Operator Sign In',
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.navy),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'For verified partner NGOs and helpline operators',
-                          style: TextStyle(fontSize: 12, color: AppColors.muted),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: emailCtrl,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(labelText: 'Email'),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: passCtrl,
-                          obscureText: true,
-                          decoration: const InputDecoration(labelText: 'Password'),
-                        ),
-                        if (error != null) ...[
-                          const SizedBox(height: 8),
-                          Text(error!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
-                        ],
-                        const SizedBox(height: 14),
-                        FilledButton(
-                          onPressed: signingIn
-                              ? null
-                              : () async {
-                                  setSheetState(() {
-                                    signingIn = true;
-                                    error = null;
-                                  });
-                                  try {
-                                    await ref
-                                        .read(authProvider.notifier)
-                                        .signIn(emailCtrl.text, passCtrl.text);
-                                    if (ctx.mounted) Navigator.of(ctx).pop();
-                                  } catch (_) {
-                                    setSheetState(() => error = 'Sign-in failed. Check email/password.');
-                                  } finally {
-                                    if (ctx.mounted) setSheetState(() => signingIn = false);
-                                  }
-                                },
-                          style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                          child: signingIn
-                              ? const SizedBox(
-                                  height: 18,
-                                  width: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                )
-                              : const Text('Sign In'),
-                        ),
-                      ],
-                    ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
@@ -754,7 +619,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
                                 ),
                               const SizedBox(width: 8),
                               _GlassPill(
-                                onTap: _openStaffAuthSheet,
+                                onTap: () => context.push(auth.isAuthenticated ? '/ngo' : '/ngo-login'),
                                 child: Icon(
                                   auth.isAuthenticated ? Icons.verified_user_rounded : Icons.person_outline_rounded,
                                   size: 18,
@@ -989,9 +854,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
                                             _MiniChip(
                                               icon: auth.isAuthenticated
                                                   ? Icons.dashboard_rounded
-                                                  : Icons.lock_open_rounded,
-                                              label: auth.isAuthenticated ? 'Dashboard' : 'Staff Sign In',
-                                              onTap: _openStaffAuthSheet,
+                                                  : Icons.apartment_rounded,
+                                              label: auth.isAuthenticated ? 'NGO Dashboard' : 'NGO Sign In',
+                                              onTap: () => context.push(auth.isAuthenticated ? '/ngo' : '/ngo-login'),
                                             ),
                                           ],
                                         ),
