@@ -161,6 +161,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
     String pinType = 'FREE_FOOD';
     final titleCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    final pickerMapCtrl = MapController();
     LatLng target = atPoint ?? _ludhianaCenter;
     bool saving = false;
 
@@ -177,109 +178,171 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => _GlassSheet(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+        builder: (ctx, setSheetState) {
+          final activeColor = types.firstWhere((t) => t.$1 == pinType).$4;
+          return _GlassSheet(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Expanded(
-                      child: Text(
-                        'Pin Live Info on Map',
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.navy),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Pin Live Info on Map',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.navy),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            try {
+                              var perm = await Geolocator.checkPermission();
+                              if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+                              if (perm == LocationPermission.deniedForever) return;
+                              final pos = await Geolocator.getCurrentPosition();
+                              final gps = LatLng(pos.latitude, pos.longitude);
+                              pickerMapCtrl.move(gps, 15.0);
+                              setSheetState(() => target = gps);
+                            } catch (_) {}
+                          },
+                          icon: const Icon(Icons.my_location_rounded, size: 16),
+                          label: const Text('Use GPS'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+
+                    // Interactive Drag-to-Drop Map Picker
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: SizedBox(
+                        height: 190,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            FlutterMap(
+                              mapController: pickerMapCtrl,
+                              options: MapOptions(
+                                initialCenter: target,
+                                initialZoom: 14.2,
+                                onPositionChanged: (pos, hasGesture) {
+                                  if (hasGesture) {
+                                    setSheetState(() => target = pos.center);
+                                  }
+                                },
+                                onTap: (_, pt) {
+                                  pickerMapCtrl.move(pt, pickerMapCtrl.camera.zoom);
+                                  setSheetState(() => target = pt);
+                                },
+                              ),
+                              children: [
+                                TileLayer(
+                                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                  userAgentPackageName: 'org.winterhelpline.app',
+                                ),
+                              ],
+                            ),
+                            // Center draggable crosshair pin
+                            IgnorePointer(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 30),
+                                child: Icon(Icons.location_pin, size: 42, color: activeColor),
+                              ),
+                            ),
+                            Positioned(
+                              bottom: 8,
+                              child: IgnorePointer(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.92),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'Drag map or tap to drop pin • ${target.latitude.toStringAsFixed(4)}, ${target.longitude.toStringAsFixed(4)}',
+                                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.navy),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          var perm = await Geolocator.checkPermission();
-                          if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
-                          if (perm == LocationPermission.deniedForever) return;
-                          final pos = await Geolocator.getCurrentPosition();
-                          setSheetState(() => target = LatLng(pos.latitude, pos.longitude));
-                        } catch (_) {}
-                      },
-                      icon: const Icon(Icons.my_location_rounded, size: 16),
-                      label: const Text('Use GPS'),
+                    const SizedBox(height: 12),
+
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: types.map((t) {
+                        final selected = pinType == t.$1;
+                        return ChoiceChip(
+                          avatar: Icon(t.$3, size: 16, color: selected ? Colors.white : t.$4),
+                          label: Text(t.$2),
+                          selected: selected,
+                          selectedColor: t.$4,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.white : AppColors.navy,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                          onSelected: (_) => setSheetState(() => pinType = t.$1),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Short Title',
+                        hintText: 'e.g. Free hot food near Bus Stand / Need 2 blankets',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: descCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Details (optional)',
+                        hintText: 'e.g. Serving till 11 PM, 50 plates left',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              final title = titleCtrl.text.trim();
+                              if (title.isEmpty) return;
+                              setSheetState(() => saving = true);
+                              try {
+                                await ref.read(dioProvider).post('/v1/public/pins', data: {
+                                  'pin_type': pinType,
+                                  'title': title,
+                                  'description': descCtrl.text.trim(),
+                                  'lat': target.latitude,
+                                  'lon': target.longitude,
+                                });
+                                await _loadPins();
+                                _mapController.move(target, 14.2);
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                              } catch (_) {
+                                setSheetState(() => saving = false);
+                              }
+                            },
+                      icon: const Icon(Icons.push_pin_rounded),
+                      label: Text(saving ? 'Posting Pin...' : 'Drop Live Pin'),
+                      style: FilledButton.styleFrom(backgroundColor: activeColor),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: types.map((t) {
-                    final selected = pinType == t.$1;
-                    return ChoiceChip(
-                      avatar: Icon(t.$3, size: 16, color: selected ? Colors.white : t.$4),
-                      label: Text(t.$2),
-                      selected: selected,
-                      selectedColor: t.$4,
-                      labelStyle: TextStyle(
-                        color: selected ? Colors.white : AppColors.navy,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                      onSelected: (_) => setSheetState(() => pinType = t.$1),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Short Title',
-                    hintText: 'e.g. Free hot food near Bus Stand / Need 2 blankets',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: descCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Details (optional)',
-                    hintText: 'e.g. Serving till 11 PM, 50 plates left',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Pin location: ${target.latitude.toStringAsFixed(4)}, ${target.longitude.toStringAsFixed(4)} (long-press map to pick)',
-                  style: const TextStyle(fontSize: 11, color: AppColors.muted),
-                ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: saving
-                      ? null
-                      : () async {
-                          final title = titleCtrl.text.trim();
-                          if (title.isEmpty) return;
-                          setSheetState(() => saving = true);
-                          try {
-                            await ref.read(dioProvider).post('/v1/public/pins', data: {
-                              'pin_type': pinType,
-                              'title': title,
-                              'description': descCtrl.text.trim(),
-                              'lat': target.latitude,
-                              'lon': target.longitude,
-                            });
-                            await _loadPins();
-                            _mapController.move(target, 14.0);
-                            if (ctx.mounted) Navigator.of(ctx).pop();
-                          } catch (_) {
-                            setSheetState(() => saving = false);
-                          }
-                        },
-                  icon: const Icon(Icons.push_pin_rounded),
-                  label: Text(saving ? 'Posting Pin...' : 'Drop Live Pin'),
-                  style: FilledButton.styleFrom(backgroundColor: AppColors.navy),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
