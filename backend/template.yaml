@@ -628,7 +628,7 @@ Resources:
         Variables:
           TRIAGE_FUNCTION_NAME: !Ref TriageFunction
           EXTRACTOR_CHAIN: bedrock,external_llm,rule_fallback
-          EXTERNAL_LLM_ENABLED: 'false'
+          EXTERNAL_LLM_ENABLED: 'true'
           EXTERNAL_LLM_BASE_URL_PARAM: !Sub /winter-helpline/${Stage}/external-llm-base-url
           EXTERNAL_LLM_MODEL_PARAM: !Sub /winter-helpline/${Stage}/external-llm-model
           EXTERNAL_LLM_API_KEY_PARAM: !Sub /winter-helpline/${Stage}/external-llm-api-key
