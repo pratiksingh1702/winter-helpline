@@ -468,6 +468,18 @@ Resources:
             ApiId: !Ref WinterHttpApi
             Path: /v1/intake/missed-call
             Method: POST
+        ExotelHookGet:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/hooks/exotel
+            Method: GET
+        ExotelHookPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref WinterHttpApi
+            Path: /v1/hooks/exotel
+            Method: POST
         PublicCreateTicket:
           Type: HttpApi
           Properties:

@@ -383,10 +383,103 @@ def _handle_public_audio_url(event: dict[str, Any]) -> dict[str, Any]:
     return json_response(200, {"upload_url": upload_url, "key": key, "expires_in": 300})
 
 
+def _handle_exotel_hook(event: dict[str, Any]) -> dict[str, Any]:
+    """Handle Exotel Passthru / Voicemail webhook (GET query or POST form/JSON)."""
+    import urllib.parse
+    import urllib.request
+
+    params: dict[str, str] = {}
+    for k, v in (event.get("queryStringParameters") or {}).items():
+        if v is not None:
+            params[str(k)] = str(v)
+
+    raw_body = event.get("body") or ""
+    if raw_body:
+        if event.get("isBase64Encoded"):
+            import base64
+
+            raw_body = base64.b64decode(raw_body).decode("utf-8", errors="replace")
+        if raw_body.strip().startswith("{"):
+            try:
+                parsed = json.loads(raw_body)
+                if isinstance(parsed, dict):
+                    for k, v in parsed.items():
+                        if v is not None:
+                            params[str(k)] = str(v)
+            except Exception:
+                pass
+        else:
+            for k, vals in urllib.parse.parse_qs(raw_body).items():
+                if vals:
+                    params[str(k)] = str(vals[0])
+
+    raw_from = (params.get("From") or params.get("CallFrom") or "").strip()
+    call_sid = (params.get("CallSid") or "").strip()
+    recording_url = (params.get("RecordingUrl") or "").strip()
+
+    try:
+        phone = normalize_phone_e164(raw_from) if raw_from else ""
+    except ValueError:
+        phone = raw_from[:20]
+
+    salt = get_ssm_parameter(get_env("PHONE_HASH_SALT_PARAM"))
+    caller_hash = hash_phone(phone, salt) if phone else f"exotel_{generate_ulid()}"
+    ticket_id = generate_ulid()
+    raw_token, token_hash = generate_tracking_token()
+    now = utc_now_iso()
+
+    audio_uploaded = False
+    audio_key = None
+    if recording_url:
+        try:
+            req = urllib.request.Request(recording_url, headers={"User-Agent": "WinterHelpline/1.0"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                audio_bytes = resp.read()
+            if audio_bytes:
+                ext = "wav" if ".wav" in recording_url.lower() else "mp3"
+                ctype = "audio/wav" if ext == "wav" else "audio/mpeg"
+                audio_key = f"uploads/{ticket_id}/audio.{ext}"
+                bucket = get_env("AUDIO_BUCKET")
+                s3 = boto3.client("s3", region_name=get_env("AWS_REGION", "ap-south-1"))
+                s3.put_object(Bucket=bucket, Key=audio_key, Body=audio_bytes, ContentType=ctype)
+                audio_uploaded = True
+        except Exception as exc:
+            log_event(logger, "Exotel recording download failed", ticket_id=ticket_id, error=str(exc)[:120])
+
+    status = TicketStatus.EXTRACTING.value if audio_uploaded else TicketStatus.NEEDS_DETAILS.value
+    item: dict[str, Any] = {
+        "ticket_id": ticket_id,
+        "status": status,
+        "channel": Channel.MISSED_CALL.value,
+        "intent": "UNKNOWN",
+        "caller_phone": phone or None,
+        "caller_phone_hash": caller_hash,
+        "tracking_token_hash": token_hash,
+        "exotel_call_sid": call_sid or None,
+        "audio_s3_key": audio_key,
+        "created_at": now,
+        "updated_at": now,
+        "sla_scale": 1.0,
+        "demo": False,
+    }
+    tickets_table().put_item(Item=to_ddb(item))
+    append_event(
+        ticket_id,
+        "CREATED",
+        actor="exotel",
+        to_status=status,
+        payload={"channel": Channel.MISSED_CALL.value, "has_recording": audio_uploaded},
+    )
+    log_event(logger, "Exotel hook ticket created", ticket_id=ticket_id, has_recording=audio_uploaded)
+    return json_response(200, {"ok": True, "ticket_id": ticket_id, "status": status})
+
+
 def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     route_key = event.get("routeKey", "")
     if route_key == "POST /v1/intake/missed-call":
         return _handle_missed_call(event)
+    if route_key in ("GET /v1/hooks/exotel", "POST /v1/hooks/exotel"):
+        return _handle_exotel_hook(event)
     if route_key == "POST /v1/public/tickets":
         return _handle_public_create(event)
     if route_key == "POST /v1/public/tickets/{id}/audio-url":
