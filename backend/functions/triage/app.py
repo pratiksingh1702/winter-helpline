@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from typing import Any
 
 import boto3
@@ -67,6 +68,81 @@ def check_emergency(text: str, safety_flags: list[str] | None) -> bool:
     return any(kw in lower for kw in _EMERGENCY_KEYWORDS)
 
 
+_SPECIFIC_SPOT_MARKERS = (
+    "road",
+    "street",
+    "st ",
+    "lane",
+    "gali",
+    "chowk",
+    "gate",
+    "market",
+    "bazar",
+    "bazaar",
+    "mandi",
+    "station",
+    "bus stand",
+    "stand",
+    "nagar",
+    "colony",
+    "enclave",
+    "vihar",
+    "sector",
+    "phase",
+    "park",
+    "hospital",
+    "temple",
+    "mandir",
+    "gurdwara",
+    "gurudwara",
+    "masjid",
+    "church",
+    "school",
+    "college",
+    "university",
+    "bridge",
+    "flyover",
+    "near",
+    "opp",
+    "opposite",
+    "behind",
+    "pind",
+    "village",
+    "town",
+    "रोड",
+    "गली",
+    "चौक",
+    "गेट",
+    "बाजार",
+    "स्टेशन",
+    "बस स्टैंड",
+    "नगर",
+    "कॉलोनी",
+    "सेक्टर",
+    "अस्पताल",
+    "मंदिर",
+    "गुरुद्वारा",
+    "मस्जिद",
+    "पास",
+)
+
+_LOCAL_CITY_TOKENS = {"ludhiana", "लुधियाना"}
+_CITY_QUALIFIERS = {"city", "district", "dist", "punjab", "india", "शहर", "जिला", "ज़िला", "पंजाब"}
+
+
+def _has_specific_spot(lower: str) -> bool:
+    return any(marker in lower for marker in _SPECIFIC_SPOT_MARKERS)
+
+
+def _is_city_level_only(location_text: str) -> bool:
+    lower = (location_text or "").lower().strip()
+    if not lower or _has_specific_spot(lower):
+        return False
+    tokens = [t for t in re.split(r"[\s,.;:/\-]+", lower) if t]
+    non_qualifier = [t for t in tokens if t not in _CITY_QUALIFIERS]
+    return bool(non_qualifier) and all(t in _LOCAL_CITY_TOKENS for t in non_qualifier)
+
+
 def _geocode_location(location_text: str) -> tuple[float | None, float | None, float, str | None]:
     """Return (lat, lon, confidence, reason_if_rejected)."""
     if not location_text:
@@ -80,6 +156,9 @@ def _geocode_location(location_text: str) -> tuple[float | None, float | None, f
     if lower in _LUDHIANA_LANDMARKS:
         lat, lon = _LUDHIANA_LANDMARKS[lower]
         return lat, lon, 0.85, None
+
+    if _is_city_level_only(location_text):
+        return None, None, 0.2, "city_level_only"
 
     try:
         client = boto3.client("geo-places", region_name=get_env("AWS_REGION", "ap-south-1"))
@@ -108,6 +187,8 @@ def _geocode_location(location_text: str) -> tuple[float | None, float | None, f
                 dist_km = haversine_km(lat, lon, bias_lat, bias_lon)
                 if dist_km > service_radius_km:
                     return lat, lon, score, "outside_service_area"
+                if top.get("PlaceType") in ("Locality", "District", "Region", "Municipality") and not _has_specific_spot(lower):
+                    return None, None, min(score, 0.25), "city_level_only"
                 return lat, lon, score, None
     except Exception as exc:
         log_event(logger, "geo-places geocode fallback", error_type=type(exc).__name__)
@@ -154,6 +235,11 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     operator_note = None
     if geo_reason in ("outside_service_area", "ambiguous_city"):
         operator_note = "location outside service area"
+        next_status = TicketStatus.UNCLEAR.value
+        lat = None
+        lon = None
+    elif geo_reason == "city_level_only":
+        operator_note = "approximate location: confirm exact spot with caller"
         next_status = TicketStatus.UNCLEAR.value
         lat = None
         lon = None
