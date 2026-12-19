@@ -431,20 +431,38 @@ def _handle_exotel_hook(event: dict[str, Any]) -> dict[str, Any]:
     audio_uploaded = False
     audio_key = None
     if recording_url:
+        import base64
+        import time
+
+        headers = {"User-Agent": "WinterHelpline/1.0"}
         try:
-            req = urllib.request.Request(recording_url, headers={"User-Agent": "WinterHelpline/1.0"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                audio_bytes = resp.read()
-            if audio_bytes:
-                ext = "wav" if ".wav" in recording_url.lower() else "mp3"
-                ctype = "audio/wav" if ext == "wav" else "audio/mpeg"
-                audio_key = f"uploads/{ticket_id}/audio.{ext}"
-                bucket = get_env("AUDIO_BUCKET")
-                s3 = boto3.client("s3", region_name=get_env("AWS_REGION", "ap-south-1"))
-                s3.put_object(Bucket=bucket, Key=audio_key, Body=audio_bytes, ContentType=ctype)
-                audio_uploaded = True
+            exo_key = get_ssm_parameter(get_env("EXOTEL_API_KEY_PARAM", "/winter-helpline/dev/exotel_api_key"))
+            exo_tok = get_ssm_parameter(get_env("EXOTEL_API_TOKEN_PARAM", "/winter-helpline/dev/exotel_api_token"))
+            if exo_key and exo_tok:
+                creds = base64.b64encode(f"{exo_key}:{exo_tok}".encode("utf-8")).decode("ascii")
+                headers["Authorization"] = f"Basic {creds}"
         except Exception as exc:
-            log_event(logger, "Exotel recording download failed", ticket_id=ticket_id, error=str(exc)[:120])
+            log_event(logger, "Exotel SSM creds unavailable", ticket_id=ticket_id, error=str(exc)[:120])
+
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(recording_url, headers=headers)
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    audio_bytes = resp.read()
+                if audio_bytes:
+                    ext = "wav" if ".wav" in recording_url.lower() else "mp3"
+                    ctype = "audio/wav" if ext == "wav" else "audio/mpeg"
+                    audio_key = f"uploads/{ticket_id}/audio.{ext}"
+                    bucket = get_env("AUDIO_BUCKET")
+                    s3 = boto3.client("s3", region_name=get_env("AWS_REGION", "ap-south-1"))
+                    s3.put_object(Bucket=bucket, Key=audio_key, Body=audio_bytes, ContentType=ctype)
+                    audio_uploaded = True
+                    break
+            except Exception as exc:
+                if attempt < 2:
+                    time.sleep(2)
+                else:
+                    log_event(logger, "Exotel recording download failed", ticket_id=ticket_id, error=str(exc)[:120])
 
     status = TicketStatus.EXTRACTING.value if audio_uploaded else TicketStatus.NEEDS_DETAILS.value
     item: dict[str, Any] = {

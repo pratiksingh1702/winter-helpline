@@ -432,6 +432,8 @@ Resources:
       Environment:
         Variables:
           EXTRACT_FUNCTION_NAME: !Ref ExtractFunction
+          EXOTEL_API_KEY_PARAM: !Sub /winter-helpline/${Stage}/exotel_api_key
+          EXOTEL_API_TOKEN_PARAM: !Sub /winter-helpline/${Stage}/exotel_api_token
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref TicketsTable
@@ -461,6 +463,8 @@ Resources:
               Resource:
                 - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PhoneHashSaltParam}
                 - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${PhoneBridgeApiKeyParam}
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/winter-helpline/${Stage}/exotel_api_key
+                - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/winter-helpline/${Stage}/exotel_api_token
       Events:
         MissedCall:
           Type: HttpApi
@@ -577,6 +581,8 @@ Resources:
       Environment:
         Variables:
           EXTRACT_FUNCTION_NAME: !Ref ExtractFunction
+          EXOTEL_API_KEY_PARAM: !Sub /winter-helpline/${Stage}/exotel_api_key
+          EXOTEL_API_TOKEN_PARAM: !Sub /winter-helpline/${Stage}/exotel_api_token
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref TicketsTable
@@ -1016,6 +1022,8 @@ Resources:
       Environment:
         Variables:
           EXTRACT_FUNCTION_NAME: !Ref ExtractFunction
+          EXOTEL_API_KEY_PARAM: !Sub /winter-helpline/${Stage}/exotel_api_key
+          EXOTEL_API_TOKEN_PARAM: !Sub /winter-helpline/${Stage}/exotel_api_token
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref TicketsTable
