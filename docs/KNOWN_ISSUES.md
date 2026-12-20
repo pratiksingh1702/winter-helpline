@@ -1,8 +1,12 @@
 # Known Issues & Honest Limitations
 
-Record bugs, service restrictions, and real-world accuracy observations here honestly.
+Verified against `winter-helpline-dev` (`ap-south-1`) on **2026-12-20**.
 
-- **2026-12-17 (Phase 0 — Bedrock):** `aws bedrock-runtime converse` in `ap-south-1` returned `AccessDeniedException: Your account is currently being verified. Verification normally takes less than 2 hours.` Re-test required before Phase 2 extraction.
-- **2026-12-17 (Phase 0 — Shell PATH):** In the agent's current shell session, `aws` and `sam` are invoked via full paths (`C:\Program Files\Amazon\AWSCLIV2\aws.exe` and `C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd`) because the parent process has not reloaded the updated Machine `PATH`.
-- **2026-12-17 (Real Audio Test 1 — 1 sample):** Amazon Transcribe (`hi-IN`) transcribed Hinglish WhatsApp `.ogg` audio cleanly, but wrote English loanwords in Devanagari (`ब्लैंकेट्स`, `फूड`, `नीड`, `हेल्प`). Because Bedrock is `NOT_AUTHORIZED` on Free Plan, `rule_fallback` missed those Devanagari-transliterated words and `जालंधर स्टेशन`, routing ticket `01MA1X4HC7R2SW2ZTG313K9AK7` to `UNCLEAR` (operator queue) instead of `TRIAGED`.
-- **2026-12-17 (Geocoding City Bias):** `triage/app.py` appends `", Ludhiana, Punjab"` to `geo-places` queries, which caused `"जालंधर Station"` to geocode to Ludhiana (`30.91118, 75.84684`, `ttmzv`) instead of Jalandhar.
+1. **Amazon Bedrock Blocked on Account:** `ExtractFunction` integrates `amazon.nova-lite-v1:0` as the primary extractor, but invocation fails with `ValidationException` / Marketplace subscription check on this Free Plan account (AWS support case opened). Requests fail over to Groq (`external_llm`, text-only) and deterministic `rule_fallback` (57 ms median).
+2. **Groq Free-Tier Rate Limits Under Burst:** During a 20-ticket burst in 3.876s, Groq returned `HTTP 429` on concurrent calls and failed over to `rule_fallback`. `rule_fallback` does not parse all comma-separated or Devanagari-transliterated phrases (e.g., `"Clock Tower, Ludhiana"` fell back to `UNCLEAR` while preserving `LIFE_THREATENING` from `check_emergency()`).
+3. **Exotel Trial Virtual Landline Limits:** Uses an Exotel Free Trial virtual landline (`<DEMO_LINE>`) with trial PIN/whitelisting limits. If a caller hangs up before the operator answers, `Connect` `No Answer` / `No Dial` is not wired to `Passthru`, so no ticket is created.
+4. **No Automated SMS or Push Notifications:** `NOTIFIER_MODE=log` is active. NGOs see requests by polling every 10s (web) or manual refresh (Flutter); app callers poll every 8s. Phone callers are contacted by a human callback; automated SMS requires Indian TRAI DLT registration.
+5. **Failed Transcribe Jobs Not Auto-Routed:** `TranscribeDoneFunction` only handles `COMPLETED` EventBridge events; `FAILED` Transcribe jobs do not automatically transition tickets.
+6. **Public Endpoint Hardening Needed:** `GET/POST /v1/hooks/exotel` lacks webhook signature validation, and `POST /v1/public/pins` + `/resolve` are unauthenticated (relying on 1–24h DynamoDB TTL).
+7. **DynamoDB `scan()` in List Endpoints:** `admin/app.py`, `public_api/app.py`, and `map_pins/app.py` use `scan()` for queue/catalog listing, which will not scale to 100x load without GSI pagination.
+8. **Zero Real NGOs Onboarded Yet:** All 6 NGOs in `wh-parties-dev` are seeded fictional `DEMO_NGO_*` accounts (`demo=true`).

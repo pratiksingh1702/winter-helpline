@@ -1,61 +1,219 @@
 # Winter Helpline
 
-A **missed-call and app-based winter helpline** built on **AWS** and **Flutter** for WinterHacks (Dec 17–20, 2026), connecting people in winter distress (often with no smartphone and no data) to manually verified NGOs and willing donors.
+**People who cannot open an app—or have no smartphone or mobile data—can still ask for winter aid by calling a phone number, while app users and verified NGOs coordinate on a shared AWS backend.**
 
 ---
 
-## The End-to-End Loop
-1. **Two Entry Doors:**
-   - **Phone (no smartphone/data):** Missed call → Android phone bridge (`POST /v1/intake/missed-call`) → `NEEDS_DETAILS` ticket → Operator calls back with consent → recording uploaded to S3.
-   - **App / Web (Flutter):** Guest taps **"I need help"** (voice, text, or quick keywords + GPS/landmark) → receives a private tracking token.
-2. **Understand & Triage:** S3 → **Amazon Transcribe** (`hi-IN` / `en-IN`) → **EventBridge** → **Extract** (Bedrock Converse primary, transparent `rule_fallback` on Free Plan) → **Triage** (112 emergency rules, **Amazon Location `geo-places`** geocoding, geohash).
-3. **10-Minute Dispatch Lifecycle:** **AWS Step Functions** runs Wave 1 (top 3 NGOs) and Wave 2 (top 5 NGOs) using geohash neighbor scoring (`600s` at `sla_scale=1.0`, tested to NGO claim at `+2m04s` under `sla_scale=1.0` and full escalation in `66s`–`67s` at `sla_scale=0.1`).
-4. **Atomic Claim & Close:** First approved NGO to claim wins atomically (`DynamoDB` conditional write; concurrent second claim gets `409 CONFLICT`). Caller sees helper NGO name and confirms outcome. Unclaimed tickets escalate to a human operator.
+## 1. The Problem
 
-## AWS Services Used
-- **API Gateway (HTTP API)** & **Amazon Cognito** (`user`, `ngo`, `operator`, `admin`)
-- **AWS Lambda (Python 3.12)** + shared `wh_common` layer
-- **Amazon S3** (7-day lifecycle for audio & transcripts)
-- **Amazon Transcribe** & **Amazon EventBridge**
-- **Amazon Bedrock (Converse API)** & **Amazon Polly** (test audio synthesis only)
-- **Amazon Location (`geo-places`)**
-- **Amazon DynamoDB** (6 on-demand, KMS-encrypted tables)
-- **AWS Step Functions (Standard)**
-- **Amazon SNS**, **SSM Parameter Store**, **CloudWatch** (7-day log retention)
+During cold winter nights in North Indian cities, unhoused residents, stranded travelers, and daily-wage workers often need blankets, hot food, or shelter urgently. Many of the people most in need use basic feature phones or have no mobile data, so smartphone-only apps cannot reach them. Meanwhile, local NGOs and volunteers want to help, but informal WhatsApp messages lack structured location data, duplicate effort, and leave no clear way to know whether someone was already assisted. Winter Helpline bridges basic phone calls and a modern web/mobile coordination system without requiring the caller to install anything.
 
-## Deploy & Test
-### Backend (AWS SAM)
+---
+
+## 2. What It Does (6-Step End-to-End Loop)
+
+1. **Call or Submit:** A person without a smartphone dials the Exotel virtual landline (`<DEMO_LINE>`), hears a Hindi/English greeting with recording consent, and speaks their need and location to the operator. Smartphone users can instead submit text, voice, or a map pin in the Flutter app.
+2. **Recording and Transcription:** After the call ends, Exotel sends a webhook to `GET/POST /v1/hooks/exotel`. AWS downloads the MP3 recording to Amazon S3 (`AudioBucket`) and runs Amazon Transcribe (`hi-IN` / `en-IN`).
+3. **AI Extraction with Deterministic Rules:** An EventBridge rule triggers extraction. Amazon Bedrock (`amazon.nova-lite-v1:0`) is integrated as the primary extractor (currently blocked on this account; see Section 7), so Groq (`external_llm`, text-only payload) extracts structured JSON (`need_type`, `urgency`, `location_text`, `people_count`, `summary_en`), with a deterministic `rule_fallback` if rate-limited. Deterministic code then runs `112` emergency detection, city-only location checks, and a 35 km service-area geofence around Ludhiana.
+4. **Ticket Creation & Dispatch:** Clear, in-area requests become `TRIAGED` tickets in DynamoDB and enter an AWS Step Functions workflow (`TicketLifecycleStateMachine`) that notifies nearby approved NGOs in Wave 1 and Wave 2 over a 10-minute dispatch window. Unclear, city-only, out-of-area, or missed calls without recordings go to the **Operator Console** first.
+5. **Atomic NGO Claim:** Approved NGOs see nearby requests (with masked phone numbers and 2-decimal approximate coordinates) in the React NGO Dashboard or Flutter app. The first NGO to click **Claim** wins atomically via a DynamoDB conditional write; any concurrent second claim receives `409 CONFLICT`.
+6. **Caller Told & PII Purged:** Claiming unlocks the caller's full phone number and exact coordinates for that NGO only. The NGO volunteer or operator calls the phone caller back directly (app users see status updates and the assigned helper's mobile number by polling every 8 seconds). Once `RESOLVED` or `CLOSED_NO_MATCH`, `PurgeTicketStateMachine` removes caller PII from DynamoDB and deletes the S3 audio and transcript.
+
+### Three Client Interfaces
+- **Basic Phone Line (Exotel):** Zero-app voice intake for callers without smartphones or mobile data.
+- **Flutter Mobile & Web App (`app/`):** Map-first home screen (`flutter_map` + OpenStreetMap) with nearby NGOs, interactive drag-and-tap `NEED`/`HELP` community pins (`1–24h` TTL), voice/text/GPS help requests, 8-second status tracking with helper mobile number, donor offers, and NGO mobile tabs.
+- **React NGO & Operator Web Dashboard (`dashboard/`):** Hosted on Vercel for NGOs (Nearby list + Leaflet map, atomic claim, status updates, availability toggle, donor offers) and Operators (5 queue buckets, location/consent editing, NGO approvals).
+
+---
+
+## 3. Demo
+
+- **Demo Video (< 3 min):** `<VIDEO_URL_PLACEHOLDER>`
+- **Live NGO & Operator Web Dashboard (Vercel):** [https://winter-helpline-dashboard.vercel.app](https://winter-helpline-dashboard.vercel.app)
+- **API Base URL:** `<API_URL>` (from `sam deploy` outputs)
+- **Screenshots:** `<SCREENSHOTS_LINK_OR_FOLDER>`
+
+### Demo Login Instructions
+All demo accounts are fictional seed data tagged `demo=true` (`DEMO DATA` badge in the UI). Passwords are never stored in the repository; set them in your shell environment when running `scripts/seed_demo_data.py`:
+
+- **Operator Console (`/operator`):** `operator-demo@winterhelpline.example` (password from `$DEMO_OP_PASSWORD`)
+- **NGO 1 Dashboard (`/ngo`):** `ngo1-demo@winterhelpline.example` (password from `$DEMO_NGO_PASSWORD`)
+- **NGO 2 Dashboard (`/ngo`, for claim-race demo):** `ngo2-demo@winterhelpline.example` (password from `$DEMO_NGO_PASSWORD`)
+- **Donor / App User:** `donor-demo@winterhelpline.example` (password from `$DEMO_USER_PASSWORD`)
+
+---
+
+## 4. Architecture
+
+![Winter Helpline Architecture](docs/architecture.png)
+
+```mermaid
+flowchart LR
+  Caller["Basic Phone Caller\n(Exotel Virtual Landline)"] -->|"/v1/hooks/exotel"| APIGW["API Gateway HTTP API\n(WinterHttpApi)"]
+  App["Flutter Mobile/Web App\n(OSM Tiles)"] -->|"HTTPS /v1"| APIGW
+  Dash["React NGO & Operator Portal\n(Vercel + Cognito JWT)"] -->|"JWT /v1"| APIGW
+
+  APIGW --> Intake["IntakeFunction /\nRecordingIngestFunction"]
+  APIGW --> Claim["ClaimFunction & AdminFunction"]
+  Cognito["Amazon Cognito\n(user/ngo/operator/admin)"] --> APIGW
+
+  Intake -->|"MP3"| S3["Amazon S3 (AudioBucket)\n7-day lifecycle"]
+  S3 -->|"S3 Event"| TStart["TranscribeStartFunction"] --> Transcribe["Amazon Transcribe\nhi-IN / en-IN"]
+  Transcribe -->|"EventBridge"| TDone["TranscribeDoneFunction"] --> Extract["ExtractFunction\n(Bedrock / Groq / rule_fallback)"]
+  Intake -->|"Text input"| Extract
+  Extract -->|"Text-only"| Groq["Groq API\n(Outside AWS)"]
+  Extract --> Triage["TriageFunction\n(112 rules + geo-places)"]
+  Triage --> SFN["Step Functions\nTicketLifecycleStateMachine"]
+  SFN -->|"Wave 1 / Wave 2 / Escalate"| DDB["Amazon DynamoDB\n(7 On-Demand Tables)"]
+  Claim --> DDB
+  Claim -->|"RESOLVED / CLOSED"| PurgeSFN["Step Functions\nPurgeTicketStateMachine"] --> Purge["PurgeFunction"] --> DDB
+```
+
+### AWS Services Used (`backend/template.yaml`)
+
+| AWS Service | Role in System | Resource Name(s) in `backend/template.yaml` |
+| :--- | :--- | :--- |
+| **API Gateway (HTTP API)** | Public, NGO, Operator, Map Pin, and Exotel routes | `WinterHttpApi` |
+| **Amazon Cognito** | Email/password auth and RBAC groups (`user`, `ngo`, `operator`, `admin`) | `UserPool`, `UserPoolClient`, `UserGroupUser`, `UserGroupNgo`, `UserGroupOperator`, `UserGroupAdmin` |
+| **AWS Lambda (Python 3.12)** | 17 serverless handlers + shared `wh_common` layer | `IntakeFunction`, `TranscribeStartFunction`, `TranscribeDoneFunction`, `ExtractFunction`, `TriageFunction`, `MatchFunction`, `LifecycleStepsFunction`, `ClaimFunction`, `AdminFunction`, `DevFunction`, `OffersFunction`, `CampaignsFunction`, `ScoresFunction`, `PublicApiFunction`, `MapPinsFunction`, `PurgeFunction`, `RecordingIngestFunction`, `WhCommonLayer` |
+| **Amazon DynamoDB** | 7 on-demand tables with server-side encryption (atomic claims, TTL pins, audit events) | `TicketsTable`, `PinsTable`, `PartiesTable`, `OffersTable`, `EventsTable`, `CampaignsTable`, `PledgesTable` |
+| **Amazon S3** | Call recordings, app audio uploads, and Transcribe JSON (7-day expiration) | `AudioBucket` |
+| **Amazon Transcribe** | `hi-IN` and `en-IN` batch speech-to-text | Invoked by `TranscribeStartFunction` and `RecordingIngestFunction` |
+| **Amazon Location (`geo-places`)** | Geocoding Ludhiana landmarks and coordinates | Invoked by `TriageFunction` |
+| **AWS Step Functions** | 10-minute dispatch lifecycle waves and delayed PII purge | `TicketLifecycleStateMachine`, `PurgeTicketStateMachine` |
+| **Amazon Bedrock** | Primary structured extractor (`amazon.nova-lite-v1:0`, blocked on account) | Invoked by `ExtractFunction` |
+| **CloudWatch Logs & SSM** | 7-day log retention (masked phone logs) and `SecureString` secrets | `*LogGroup`, `/winter-helpline/<stage>/*` |
+
+---
+
+## 5. Why a Human Stays in the Loop
+
+AI proposes structured fields; deterministic Python rules and the human operator decide what dispatches. In live testing on `winter-helpline-dev`, this prevented wasted volunteer trips:
+
+- **Unrelated call stopped (`01MA7CRK5XEPSQ4GGJ4HRF1MRR`):** A real Exotel test call about an unrelated topic was extracted with no winter aid need and held in `UNCLEAR` instead of reaching NGOs.
+- **City-only location held (`01MA7F299161NGBM56CVRHDYVB`):** A real Exotel call that only gave `"Ludhiana City"` was flagged `UNCLEAR` (`location_confidence: 0.2`) with `"approximate location: confirm exact spot with caller"`, preserving `need_type: BLANKET` until the operator confirms the exact street or landmark.
+- **Out-of-area request blocked (`01MA95QGXFW77X1KHY51HJN04Y`):** A request for `"Jalandhar"` (outside Ludhiana's 35 km zone) was routed to `UNCLEAR` with `"location outside service area"` rather than dispatching Ludhiana NGOs.
+- **Emergency rule under LLM rate limit (`01MA95QJEWT9JCT5BP9EJG1DBB`):** During a 20-request burst, Groq returned `HTTP_429`. Extraction failed over to `rule_fallback` in 57 ms median, and deterministic `check_emergency()` still set `urgency: LIFE_THREATENING` and `show_112_notice: true`.
+
+---
+
+## 6. What Is AWS and What Is Not
+
+- **Runs on AWS:** API Gateway, Cognito, 17 Lambda functions, 7 DynamoDB tables, S3, Transcribe, EventBridge, Amazon Location (`geo-places`), Step Functions, SSM Parameter Store, and CloudWatch.
+- **Outside AWS:**
+  - **Exotel (Trial):** PSTN telephony and call recording (`GET/POST /v1/hooks/exotel`).
+  - **Groq API (`external_llm`):** Temporary external LLM fallback while Bedrock is blocked on this account. Receives text-only transcript/input and instructions (never phone numbers or ticket IDs, though spoken transcripts may contain names or places).
+  - **OpenStreetMap:** Raster map tiles (`tile.openstreetmap.org`) in Flutter and the React Leaflet map.
+  - **Vercel:** Hosts the static React NGO & Operator dashboard (`dashboard/`).
+- **Amazon Bedrock Status:** Integrated as the primary extractor (`amazon.nova-lite-v1:0`) in `ExtractFunction`, but invocation is currently blocked on this Free Plan AWS account (`ValidationException` / Marketplace subscription check; AWS support case opened).
+
+---
+
+## 7. Honest Limitations and What's Next
+
+- **Virtual Landline, Not a Dedicated Helpline:** The prototype uses an Exotel Free Trial virtual landline (`<DEMO_LINE>`). Production requires a verified business account and dedicated national helpline number.
+- **Missed-Call Capture Before Answer:** A call answered by the operator becomes a ticket via Exotel's `Passthru` applet. A caller who hangs up before the operator answers does not create a ticket yet (`Connect` `No Answer` / `No Dial` webhooks are not wired in the trial flow).
+- **No Automated SMS or Push Notifications Yet:** `NOTIFIER_MODE=log` is active in `template.yaml`. NGO "notified" means the ticket appears in the NGO's list (the dashboard and app poll every 8–10 seconds). Phone callers are contacted by a human (NGO volunteer or operator); automated SMS requires Indian TRAI DLT registration.
+- **10-Minute Dispatch Window:** The 10 minutes is a dispatch window—either an NGO claims, or the operator is alerted and the caller is told honestly that no NGO was found. It does not promise physical arrival in 10 minutes.
+- **Fictional Demo Data:** All 6 seeded NGOs and demo accounts are fictional (`demo=true`). Real NGOs contacted so far: **0**.
+- **Public Endpoint Hardening:** `GET/POST /v1/hooks/exotel` and `POST /v1/public/pins` + `/resolve` are currently unauthenticated public endpoints.
+
+**Next Steps:** Real NGO pilot in Ludhiana, Exotel `No Answer` webhook wiring, TRAI DLT registration for automated caller SMS, Firebase/FCM push notifications, Bedrock account unblock, and webhook signature + pin rate-limit hardening.
+
+---
+
+## 8. Safety and Privacy Summary
+
+- **Not an Emergency Service:** `112` detection is deterministic Python code and displays `"Please call 112 now"` to app users; escalation to authorities is always a human decision.
+- **Consent & Masked Contact:** Exotel plays a recording notice before connecting. NGOs only see masked phone numbers and 2-decimal coordinates until one NGO claims the ticket.
+- **PII Purge:** `PurgeTicketStateMachine` removes caller phone, coordinates, raw text, and tracking token hashes from DynamoDB and deletes S3 audio/transcripts after closure, backed by a 7-day S3/DynamoDB lifecycle.
+
+Full details: [docs/safety-and-privacy.md](docs/safety-and-privacy.md).
+
+---
+
+## 9. How to Run
+
+### Prerequisites
+- AWS CLI v2, AWS SAM CLI, Python 3.12, Node.js 18+, Flutter SDK.
+- Export demo passwords in your shell before seeding or running E2E tests:
+  ```bash
+  export DEMO_OP_PASSWORD="<choose-operator-password>"
+  export DEMO_NGO_PASSWORD="<choose-ngo-password>"
+  export DEMO_USER_PASSWORD="<choose-user-password>"
+  ```
+
+### Deploy Backend (AWS SAM)
 ```bash
 cd backend
 sam build
 sam deploy --no-confirm-changeset
 ```
-### Unit & E2E Tests
+*(Verify SAM outputs for `ApiUrl`, `UserPoolId`, and `UserPoolClientId`. Note: `sam build` and `sam deploy` were verified during Checkpoint 1–4; not re-run from a fresh checkout in this docs-only pass.)*
+
+### Seed Demo Data
 ```bash
-pytest backend/tests/unit -v
 python scripts/seed_demo_data.py --user-pool-id <UserPoolId>
-python scripts/run_e2e.py
 ```
-### Flutter App
+
+### Run React NGO & Operator Dashboard
+```bash
+cd dashboard
+cp .env.example .env   # Fill VITE_API_BASE_URL, VITE_AWS_REGION, VITE_COGNITO_USER_POOL_ID, VITE_COGNITO_CLIENT_ID
+npm install
+npm run dev            # Local dev server (or npm run build)
+```
+
+### Run Flutter App
 ```bash
 cd app
 flutter pub get
-flutter test
-flutter build web
+flutter run --dart-define=API_BASE_URL=<API_URL> --dart-define=COGNITO_USER_POOL_ID=<UserPoolId> --dart-define=COGNITO_CLIENT_ID=<UserPoolClientId>
 ```
 
-## Honest Limitations
-- **Phone Line:** Prototype uses a spare Android phone (Tasker/MacroDroid + FolderSync), not a telecom toll-free number.
-- **Demo Data:** Seeded NGOs, campaigns, and sample tickets are fictional and tagged `demo=true` with a `DEMO DATA` badge.
-- **Bedrock on Free Plan & External LLM Fallback:** `bedrock-runtime converse` is the primary extractor, but is currently `NOT_AUTHORIZED` on our AWS Free Plan account (support case opened). When `EXTERNAL_LLM_ENABLED=true`, an OpenAI-compatible external LLM runs as a fallback (using SSM `SecureString` config). **Note:** When enabled, **only** the transcript/input text and extraction instructions leave AWS—never phone numbers, caller hashes, ticket IDs, names, or coordinates. The deterministic `rule_fallback` and human operator remain the safety net.
-- **AI & Verification:** AI never verifies identity; NGOs require manual operator approval.
-- **No Payments:** Donations are item/time pledges routed through verified NGOs; no money is handled.
-- **Escalation:** Escalating unclaimed tickets to emergency services/authorities is always a human operator decision.
+### Run Tests
+```bash
+pytest backend/tests/unit -q
+cd app && flutter test
+cd ../dashboard && npm run build
+python scripts/run_e2e.py --api-url <API_URL> --client-id <UserPoolClientId>
+```
 
-## Docs
-- [Architecture](docs/architecture.md)
-- [Safety & Privacy](docs/safety-and-privacy.md)
-- [OpenAPI Spec](docs/openapi.yaml)
-- [Demo Script](docs/demo-script.md)
-- [Manual Steps](docs/MANUAL_STEPS.md)
-- [Checkpoint Reports](docs/CHECKPOINT_REPORTS/)
+---
+
+## 10. Test Evidence
+
+All measurements below were recorded against `winter-helpline-dev` (`ap-south-1`) on **2026-12-20** (details in [docs/JUDGE_QA.md](docs/JUDGE_QA.md)). Sample sizes (`n`) are small prototype measurements:
+
+- **Automated Unit & Build Checks (2026-12-20):**
+  - Backend unit tests (`pytest backend/tests/unit -q`): **21 passed** in 3.26s.
+  - Flutter widget test (`flutter test`): **1 passed**.
+  - React dashboard build (`npm run build`): **passed** (`dist/` built in 6.47s).
+- **Automated E2E Suite (`scripts/run_e2e.py`):** 14 scenarios (`E1`–`E14`, including missed-call dedup, atomic `200`/`409` claim race, NGO approval gate, and `sla_scale=0.03` escalation).
+- **Real & Synthetic Pipeline Measurements (2026-12-20):**
+  - Real Exotel phone calls recorded in `wh-tickets-dev`: **6**.
+  - `created -> TRIAGED` (`n = 28`): median **4.0s**, min **1.0s**, max **1560.0s** (max from manual re-triage of an earlier call).
+  - `created -> WAVE_NOTIFIED` (`n = 17`): median **5.0s**, max **11.0s**.
+  - Amazon Transcribe (`n = 5`): median **9.0s**, min **8.0s**, max **11.0s**.
+  - Groq `external_llm` extraction (`n = 15`): median **1794 ms**; `rule_fallback` (`n = 15`): median **57 ms**.
+  - 20-ticket burst over 3.876s (5 threads): **13** `HTTP 201`, **7** `429 RATE_LIMITED`; **13/13** triaged within 8s.
+  - NGO claim timing at `sla_scale=1.0`: **+2m04s**; full escalation timed at `sla_scale=0.1` (**66s–67s**).
+  - CloudWatch Lambda errors & throttles (24h window across 9 functions): **0 errors, 0 throttles**.
+
+---
+
+## 11. Team and Credits
+
+- **Builder:** Pratik Singh (solo builder, NIT Jalandhar)
+- **Tools Used:** AWS SAM, Python 3.12, Flutter, React + Vite + Leaflet, Exotel Trial, Groq API, OpenStreetMap, and AI coding assistants for implementation and documentation support.
+- **License:** `<LICENSE_PLACEHOLDER>` (e.g., MIT)
+
+## Additional Documentation
+- [Architecture Details](docs/architecture.md)
+- [Safety and Privacy](docs/safety-and-privacy.md)
+- [OpenAPI Specification](docs/openapi.yaml)
+- [Demo Video Script](docs/demo-script.md)
+- [Judge Q&A Evidence Sheet](docs/JUDGE_QA.md)
+- [Judging Criteria Map](docs/JUDGING_MAP.md)
+- [Known Issues](docs/KNOWN_ISSUES.md)
+- [Hackathon Submission Write-Up](docs/SUBMISSION.md)

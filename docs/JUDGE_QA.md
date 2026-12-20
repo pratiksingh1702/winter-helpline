@@ -109,7 +109,7 @@ AWS runs the entire application backend: API Gateway, 16 Python Lambda functions
 | **Amazon Cognito** | Auth + RBAC groups (`user`, `ngo`, `operator`, `admin`) | `UserPool`, `UserPoolClient`, `UserGroup*` |
 | **AWS Lambda (Python 3.12)** | 16 serverless handlers + shared layer | `IntakeFunction`, `TranscribeStartFunction`, `TranscribeDoneFunction`, `ExtractFunction`, `TriageFunction`, `MatchFunction`, `LifecycleStepsFunction`, `ClaimFunction`, `AdminFunction`, `DevFunction`, `OffersFunction`, `CampaignsFunction`, `ScoresFunction`, `PublicApiFunction`, `MapPinsFunction`, `PurgeFunction`, `RecordingIngestFunction`, `WhCommonLayer` |
 | **Amazon DynamoDB** | 7 on-demand tables (atomic claims, TTL pins, events) | `TicketsTable`, `PinsTable`, `PartiesTable`, `OffersTable`, `EventsTable`, `CampaignsTable`, `PledgesTable` |
-| **Amazon S3** | Audio uploads, Exotel MP3s, Transcribe JSON outputs | `AudioBucket` (`wh-audio-dev-804047848264`) |
+| **Amazon S3** | Audio uploads, Exotel MP3s, Transcribe JSON outputs | `AudioBucket` (`wh-audio-dev-<AWS_ACCOUNT_ID>`) |
 | **Amazon Transcribe** | `hi-IN` / `en-IN` speech-to-text | Invoked by `TranscribeStartFunction` / `RecordingIngestFunction` |
 | **Amazon Location** | Geocoding (`geo-places`) | Invoked by `TriageFunction` |
 | **AWS Step Functions** | 10-min SLA waves & delayed PII purge | `TicketLifecycleStateMachine`, `PurgeTicketStateMachine` |
@@ -117,7 +117,7 @@ AWS runs the entire application backend: API Gateway, 16 Python Lambda functions
 | **Amazon Bedrock** | Primary extractor (`amazon.nova-lite-v1:0`) | Integrated in `ExtractFunction` (**blocked on account**: `ValidationException` in `wh-events-dev`; support case status not re-checked via CLI) |
 
 - **Non-AWS components (VERIFIED):**
-  1. **Exotel** (`my.exotel.com`, virtual landline `01414946081` / trial `09513886363`): PSTN telephony & call recording → calls `GET/POST /v1/hooks/exotel`.
+  1. **Exotel** (`my.exotel.com`, virtual landline `<DEMO_LINE>`): PSTN telephony & call recording → calls `GET/POST /v1/hooks/exotel`.
   2. **Groq API** (`external_llm`): Receives **only** transcript/input text + extraction prompt when Bedrock fails.
   3. **OpenStreetMap** (`tile.openstreetmap.org`): Map raster tiles rendered in Flutter (`flutter_map`).
   4. **Firebase / FCM:** **Not used** (`NOTIFIER_MODE=log` in `template.yaml`).
@@ -129,7 +129,7 @@ AWS runs the entire application backend: API Gateway, 16 Python Lambda functions
 ### Q6. Data stored, retention, and PII purge
 - **Stored (`backend/functions/intake/app.py`, `purge/app.py`):** `caller_phone`, `caller_phone_hash`, `location_text`, `lat`/`lon`, `raw_text`, `audio_key`, `transcript_key`, `tracking_token_hash`. **VERIFIED**
 - **Erased on `RESOLVED` / `CLOSED_NO_MATCH` / `CANCELLED` (`PurgeFunction`):** Removes `_PII_ATTRIBUTES` from DynamoDB and deletes `audio_key` + `transcript_key` from S3 (`deleted_s3_count: 2` observed on `01MA2NSFY52W37PNAPDHVD6QMM`), plus daily 7-day backstop. **VERIFIED**
-- **Leaves AWS:** Only anonymized transcript/input text + instructions sent to Groq (`backend/functions/extract/app.py`). **VERIFIED**
+- **Leaves AWS:** Only text-only transcript/input (no phone number or ticket ID; transcripts may contain spoken names/places) + instructions sent to Groq (`backend/functions/extract/app.py`). **VERIFIED**
 
 ### Q7. Failure modes
 - **No NGO in range / no claim:** Step Function reaches `FinalizeEscalated` (`ESCALATED`) → Operator queue (`escalated` bucket). **VERIFIED**
@@ -159,5 +159,5 @@ AWS runs the entire application backend: API Gateway, 16 Python Lambda functions
 | `README.md:12` | `10-Minute Dispatch Lifecycle ... (600s at sla_scale=1.0 ...)` | Sounds like full 10-minute escalation was verified end-to-end at `1.0`, whereas full escalation was timed at `sla_scale=0.1` (`66s-67s`) and `1.0` was timed to claim at `+2m04s`. | `Timed Dispatch Lifecycle: Step Functions runs Wave 1 and Wave 2 (timed to NGO claim at +2m04s with sla_scale=1.0; full escalation timed at 66s-67s with sla_scale=0.1).` |
 | `README.md:22` | `Amazon DynamoDB (6 on-demand, KMS-encrypted tables)` | There are now **7** tables (including `wh-pins-dev`), and `template.yaml` uses `SSEEnabled: true` (AWS-owned default encryption, not customer-managed KMS). | `Amazon DynamoDB (7 on-demand tables with server-side encryption enabled)` |
 | `README.md:24` | `Amazon SNS` | SNS push/SMS is not active in production (`NOTIFIER_MODE=log`; FCM tokens are unused). | `Amazon SNS (wired in IAM/template; currently running in NOTIFIER_MODE=log)` |
-| `README.md:48` | `Prototype uses a spare Android phone (Tasker/MacroDroid + FolderSync)` | Outdated — live prototype uses Exotel Free Trial virtual landline (`01414946081` / `09513886363`) calling `/v1/hooks/exotel`. | `Prototype uses an Exotel Free Trial virtual landline bridged to /v1/hooks/exotel (not a toll-free number; automated outbound SMS is not yet enabled due to DLT).` |
+| `README.md:48` | `Prototype uses a spare Android phone (Tasker/MacroDroid + FolderSync)` | Outdated — live prototype uses Exotel Free Trial virtual landline (`<DEMO_LINE>`) calling `/v1/hooks/exotel`. | `Prototype uses an Exotel Free Trial virtual landline bridged to /v1/hooks/exotel (not a toll-free number; automated outbound SMS is not yet enabled due to DLT).` |
 | `app/lib/presentation/onboarding/...` | `Live` / `Auto-updates` | App polls every 8s (tickets) and 5s (map pins) — not WebSocket push. | `Checks for updates every 8s` (already used on `TicketStatusScreen`; avoid saying "instant/real-time" in video). |

@@ -1,6 +1,7 @@
 """Idempotent demo data seeder for Winter Helpline (all records tagged demo=True)."""
 
 import argparse
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,18 +55,22 @@ def main() -> None:
     cognito = boto3.client("cognito-idp", region_name=args.region)
     now = _utc_now()
 
-    op_sub = _ensure_cognito_user(cognito, args.user_pool_id, "operator-demo@winterhelpline.example", "WinterOp#2026", "operator")
-    ngo1_sub = _ensure_cognito_user(cognito, args.user_pool_id, "ngo1-demo@winterhelpline.example", "WinterNgo#2026", "ngo")
-    ngo2_sub = _ensure_cognito_user(cognito, args.user_pool_id, "ngo2-demo@winterhelpline.example", "WinterNgo#2026", "ngo")
-    ngo_pend_sub = _ensure_cognito_user(cognito, args.user_pool_id, "ngo-pending@winterhelpline.example", "WinterNgo#2026", "user")
-    user_sub = _ensure_cognito_user(cognito, args.user_pool_id, "donor-demo@winterhelpline.example", "WinterUser#2026", "user")
+    op_pw = os.environ["DEMO_OP_PASSWORD"]
+    ngo_pw = os.environ["DEMO_NGO_PASSWORD"]
+    user_pw = os.environ["DEMO_USER_PASSWORD"]
 
-    print("=== DEMO COGNITO CREDENTIALS (DO NOT COMMIT) ===")
-    print("Operator:    operator-demo@winterhelpline.example / WinterOp#2026")
-    print("NGO 1:       ngo1-demo@winterhelpline.example / WinterNgo#2026")
-    print("NGO 2:       ngo2-demo@winterhelpline.example / WinterNgo#2026")
-    print("NGO Pending: ngo-pending@winterhelpline.example / WinterNgo#2026")
-    print("Donor/User:  donor-demo@winterhelpline.example / WinterUser#2026")
+    op_sub = _ensure_cognito_user(cognito, args.user_pool_id, "operator-demo@winterhelpline.example", op_pw, "operator")
+    ngo1_sub = _ensure_cognito_user(cognito, args.user_pool_id, "ngo1-demo@winterhelpline.example", ngo_pw, "ngo")
+    ngo2_sub = _ensure_cognito_user(cognito, args.user_pool_id, "ngo2-demo@winterhelpline.example", ngo_pw, "ngo")
+    ngo_pend_sub = _ensure_cognito_user(cognito, args.user_pool_id, "ngo-pending@winterhelpline.example", ngo_pw, "user")
+    user_sub = _ensure_cognito_user(cognito, args.user_pool_id, "donor-demo@winterhelpline.example", user_pw, "user")
+
+    print("=== DEMO COGNITO ACCOUNTS SEEDED (passwords from env) ===")
+    print("Operator:    operator-demo@winterhelpline.example ($DEMO_OP_PASSWORD)")
+    print("NGO 1:       ngo1-demo@winterhelpline.example ($DEMO_NGO_PASSWORD)")
+    print("NGO 2:       ngo2-demo@winterhelpline.example ($DEMO_NGO_PASSWORD)")
+    print("NGO Pending: ngo-pending@winterhelpline.example ($DEMO_NGO_PASSWORD)")
+    print("Donor/User:  donor-demo@winterhelpline.example ($DEMO_USER_PASSWORD)")
 
     parties_tbl = ddb.Table(f"wh-parties-{args.stage}")
     parties = [

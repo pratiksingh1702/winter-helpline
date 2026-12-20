@@ -3,6 +3,7 @@
 import argparse
 import concurrent.futures
 import json
+import os
 import random
 import time
 import urllib.error
@@ -36,8 +37,8 @@ def req(base: str, method: str, path: str, body=None, token=None, headers_extra=
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--api-url", default="https://8eho8qstr7.execute-api.ap-south-1.amazonaws.com")
-    parser.add_argument("--client-id", default="5s20u985p54g7f0iteeka5aud8")
+    parser.add_argument("--api-url", default=os.environ.get("API_URL", ""), required=not os.environ.get("API_URL"))
+    parser.add_argument("--client-id", default=os.environ.get("COGNITO_CLIENT_ID", ""), required=not os.environ.get("COGNITO_CLIENT_ID"))
     parser.add_argument("--region", default="ap-south-1")
     args = parser.parse_args()
     base = args.api_url.rstrip("/")
@@ -53,11 +54,15 @@ def main() -> None:
             AuthParameters={"USERNAME": email, "PASSWORD": pw},
         )["AuthenticationResult"]["IdToken"]
 
-    op_tok = login("operator-demo@winterhelpline.example", "WinterOp#2026")
-    ngo1_tok = login("ngo1-demo@winterhelpline.example", "WinterNgo#2026")
-    ngo2_tok = login("ngo2-demo@winterhelpline.example", "WinterNgo#2026")
-    pend_tok = login("ngo-pending@winterhelpline.example", "WinterNgo#2026")
-    donor_tok = login("donor-demo@winterhelpline.example", "WinterUser#2026")
+    op_pw = os.environ["DEMO_OP_PASSWORD"]
+    ngo_pw = os.environ["DEMO_NGO_PASSWORD"]
+    user_pw = os.environ["DEMO_USER_PASSWORD"]
+
+    op_tok = login("operator-demo@winterhelpline.example", op_pw)
+    ngo1_tok = login("ngo1-demo@winterhelpline.example", ngo_pw)
+    ngo2_tok = login("ngo2-demo@winterhelpline.example", ngo_pw)
+    pend_tok = login("ngo-pending@winterhelpline.example", ngo_pw)
+    donor_tok = login("donor-demo@winterhelpline.example", user_pw)
 
     results = {}
 

@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Complete backend API (Phases 1-5) for Winter Helpline.
 servers:
-  - url: https://8eho8qstr7.execute-api.ap-south-1.amazonaws.com
+  - url: https://<API_ID>.execute-api.ap-south-1.amazonaws.com
 paths:
   /v1/intake/missed-call:
     post:
@@ -204,6 +204,62 @@ paths:
       security: [{ CognitoJwt: [] }]
       responses:
         '200': { description: Rejected }
+  /v1/hooks/exotel:
+    get:
+      summary: Exotel Passthru webhook (query params)
+      responses:
+        '200': { description: Ticket created or recording queued }
+    post:
+      summary: Exotel Passthru webhook (JSON or form-encoded)
+      responses:
+        '200': { description: Ticket created or recording queued }
+  /v1/ngo/availability:
+    patch:
+      summary: Toggle NGO availability (available / paused)
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Availability updated }
+  /v1/operator/tickets/{id}/attach-recording:
+    post:
+      summary: Operator attaches recording URL to ticket
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Recording attached }
+  /v1/ngo/campaigns/{id}/pledges/{pledge_id}/confirm:
+    post:
+      summary: NGO confirms a campaign pledge
+      security: [{ CognitoJwt: [] }]
+      responses:
+        '200': { description: Pledge confirmed }
+  /v1/public/pins:
+    get:
+      summary: List active public map pins (NEED / HELP)
+      responses:
+        '200': { description: Active pins }
+    post:
+      summary: Create a public map pin with TTL
+      responses:
+        '201': { description: Pin created }
+  /v1/public/pins/{id}/resolve:
+    post:
+      summary: Mark a public map pin as resolved
+      responses:
+        '200': { description: Pin resolved }
+  /v1/dev/tickets/from-text:
+    post:
+      summary: Dev helper to create ticket from text (demo only)
+      responses:
+        '201': { description: Ticket created }
+  /v1/dev/ticket/{id}/trace:
+    get:
+      summary: Dev helper to inspect ticket and event trace
+      responses:
+        '200': { description: Ticket and events }
+  /v1/dev/reset-demo:
+    post:
+      summary: Dev helper to reset seeded demo records
+      responses:
+        '200': { description: Demo reset }
 components:
   securitySchemes:
     PhoneBridgeApiKey:
