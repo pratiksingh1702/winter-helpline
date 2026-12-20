@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { ENV } from '../config/env';
 
 const STEPS = [
   {
@@ -101,8 +102,7 @@ export default function LandingPage() {
               </a>
             </div>
             <p className="hero-note">
-              Prototype demo environment • Seeded NGOs are fictional <code>DEMO DATA</code> • Not an
-              emergency service (call <strong>112</strong> for life-threatening emergencies).
+              No smartphone? Call <a href={`tel:${ENV.demoLineDial}`}><strong>{ENV.demoLineDisplay}</strong></a> • In an emergency, call <strong>112</strong> • Seeded NGOs are fictional <code>DEMO DATA</code>.
             </p>
           </div>
 

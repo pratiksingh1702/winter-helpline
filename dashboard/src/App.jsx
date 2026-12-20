@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './auth/AuthContext';
+import { ENV } from './config/env';
 import LandingPage from './pages/LandingPage';
 import NgoDashboard from './pages/NgoDashboard';
 import OperatorConsole from './pages/OperatorConsole';
@@ -77,6 +78,9 @@ function LoginPage() {
             ← Back to Winter Helpline Home
           </Link>
         </div>
+        <p className="muted" style={{ marginTop: 14, marginBottom: 0, textAlign: 'center', fontSize: 12 }}>
+          No smartphone? Call <a href={`tel:${ENV.demoLineDial}`}>{ENV.demoLineDisplay}</a> • In an emergency, call 112
+        </p>
       </form>
     </div>
   );
@@ -85,7 +89,23 @@ function LoginPage() {
 function TopBar({ title }) {
   const { email, groups, signOut } = useAuth();
   return (
-    <header className="topbar">
+    <>
+      <div
+        style={{
+          background: '#0f172a',
+          color: '#e2e8f0',
+          fontSize: 12,
+          textAlign: 'center',
+          padding: '6px 12px',
+        }}
+      >
+        No smartphone? Call{' '}
+        <a href={`tel:${ENV.demoLineDial}`} style={{ color: '#fde68a', fontWeight: 700 }}>
+          {ENV.demoLineDisplay}
+        </a>{' '}
+        • In an emergency, call 112
+      </div>
+      <header className="topbar">
       <div className="brand">
         <span>Winter Helpline</span>
         <span className="badge">{title}</span>
@@ -99,6 +119,7 @@ function TopBar({ title }) {
         </button>
       </div>
     </header>
+    </>
   );
 }
 
