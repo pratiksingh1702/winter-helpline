@@ -8,8 +8,8 @@
 - **GitHub Repository:** [https://github.com/pratiksingh1702/winter-helpline](https://github.com/pratiksingh1702/winter-helpline)
 - **NGO & Operator Dashboard (AWS Amplify):** [https://winter-helpline-dashboard.amplify.app](https://winter-helpline-dashboard.amplify.app) *(demo credentials are in the hackathon submission form, not in this repo)*
 - **Demo Video (< 3 min):** [https://youtu.be/tLDU-DHqz8I](https://youtu.be/tLDU-DHqz8I)
-- **Flutter App:** `<APP_URL_OR_APK_PLACEHOLDER>`
-- **Judge Quick Guide:** [docs/TRY_IT.md](docs/TRY_IT.md) | **Screenshots:** `<SCREENSHOTS_LINK_OR_FOLDER>`
+- **Flutter App:** [app/](app/) *(run locally via `flutter run`; see Section 9)*
+- **Judge Quick Guide:** [docs/TRY_IT.md](docs/TRY_IT.md)
 
 ---
 
