@@ -118,7 +118,13 @@ AI proposes structured fields; deterministic Python rules and the human operator
 - **Fictional Demo Data:** All 6 seeded NGOs and demo accounts are fictional (`demo=true`). Real NGOs contacted so far: **0**.
 - **Public Endpoint Hardening:** `GET/POST /v1/hooks/exotel` and `POST /v1/public/pins` + `/resolve` are currently unauthenticated public endpoints.
 
-**Next Steps:** Real NGO pilot in Ludhiana, Exotel `No Answer` webhook wiring, TRAI DLT registration for automated caller SMS, Firebase/FCM push notifications, Bedrock account unblock, and webhook signature + pin rate-limit hardening.
+**Next Steps & Future Scope (Planned):**
+- **Real NGO Pilot & Onboarding:** Partner with verified Ludhiana shelters and winter-aid NGOs to replace fictional demo seed data.
+- **Dedicated National Helpline Number:** Upgrade from the Exotel Free Trial virtual landline to a verified business helpline number with Exotel `No Answer` / `No Dial` webhooks wired so unanswered calls still create `NEEDS_DETAILS` tickets.
+- **Automated Caller SMS & Push Notifications:** Complete Indian TRAI DLT registration for automated SMS status updates to feature-phone callers, and configure Firebase/FCM (`NOTIFIER_MODE=fcm`) so NGOs receive push alerts instead of polling every 8–10 seconds.
+- **Bedrock Unblock (100% In-AWS Extraction):** Resolve the AWS Free Plan Bedrock `ValidationException` so `amazon.nova-lite-v1:0` runs inside AWS without needing the external Groq fallback.
+- **Multi-City Expansion:** Make service-area centers and geofence radii configurable per city/district rather than fixed to Ludhiana's 35 km zone.
+- **Security & Scale Hardening:** Add Exotel webhook signature validation, rate-limit/authenticate public map pins, replace `scan()` calls in `admin/app.py`, `public_api/app.py`, and `map_pins/app.py` with GSI pagination, and handle failed Transcribe jobs in `TranscribeDoneFunction`.
 
 ---
 
@@ -206,7 +212,7 @@ All measurements below were recorded against `winter-helpline-dev` (`ap-south-1`
 
 - **Builder:** Pratik Singh (solo builder, NIT Jalandhar)
 - **Tools Used:** AWS SAM, Python 3.12, Flutter, React + Vite + Leaflet, Exotel Trial, Groq API, OpenStreetMap, and AI coding assistants for implementation and documentation support.
-- **License:** `<LICENSE_PLACEHOLDER>` (e.g., MIT)
+- **License:** [MIT License](LICENSE)
 
 ## Additional Documentation
 - [Architecture Details](docs/architecture.md)
