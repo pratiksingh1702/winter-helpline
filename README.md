@@ -22,14 +22,14 @@ During cold winter nights in North Indian cities, unhoused residents, stranded t
 ### Three Client Interfaces
 - **Basic Phone Line (Exotel):** Zero-app voice intake for callers without smartphones or mobile data.
 - **Flutter Mobile & Web App (`app/`):** Map-first home screen (`flutter_map` + OpenStreetMap) with nearby NGOs, interactive drag-and-tap `NEED`/`HELP` community pins (`1–24h` TTL), voice/text/GPS help requests, 8-second status tracking with helper mobile number, donor offers, and NGO mobile tabs.
-- **React NGO & Operator Web Dashboard (`dashboard/`):** Hosted on Vercel for NGOs (Nearby list + Leaflet map, atomic claim, status updates, availability toggle, donor offers) and Operators (5 queue buckets, location/consent editing, NGO approvals).
+- **React NGO & Operator Web Dashboard (`dashboard/`):** Hosted on **AWS Amplify** (`winter-helpline-dashboard.amplify.app`) for NGOs (Nearby list + Leaflet map, atomic claim, status updates, availability toggle, donor offers) and Operators (5 queue buckets, location/consent editing, NGO approvals).
 
 ---
 
 ## 3. Demo
 
 - **Demo Video (< 3 min):** `<VIDEO_URL_PLACEHOLDER>`
-- **Live NGO & Operator Web Dashboard (Vercel):** [https://winter-helpline-dashboard.vercel.app](https://winter-helpline-dashboard.vercel.app)
+- **Live NGO & Operator Web Dashboard (AWS Amplify):** [https://winter-helpline-dashboard.amplify.app](https://winter-helpline-dashboard.amplify.app)
 - **API Base URL:** `<API_URL>` (from `sam deploy` outputs)
 - **Screenshots:** `<SCREENSHOTS_LINK_OR_FOLDER>`
 
@@ -51,7 +51,7 @@ All demo accounts are fictional seed data tagged `demo=true` (`DEMO DATA` badge 
 flowchart LR
   Caller["Basic Phone Caller\n(Exotel Virtual Landline)"] -->|"/v1/hooks/exotel"| APIGW["API Gateway HTTP API\n(WinterHttpApi)"]
   App["Flutter Mobile/Web App\n(OSM Tiles)"] -->|"HTTPS /v1"| APIGW
-  Dash["React NGO & Operator Portal\n(Vercel + Cognito JWT)"] -->|"JWT /v1"| APIGW
+  Dash["React NGO & Operator Portal\n(AWS Amplify + Cognito JWT)"] -->|"JWT /v1"| APIGW
 
   APIGW --> Intake["IntakeFunction /\nRecordingIngestFunction"]
   APIGW --> Claim["ClaimFunction & AdminFunction"]
@@ -81,6 +81,7 @@ flowchart LR
 | **Amazon Transcribe** | `hi-IN` and `en-IN` batch speech-to-text | Invoked by `TranscribeStartFunction` and `RecordingIngestFunction` |
 | **Amazon Location (`geo-places`)** | Geocoding Ludhiana landmarks and coordinates | Invoked by `TriageFunction` |
 | **AWS Step Functions** | 10-minute dispatch lifecycle waves and delayed PII purge | `TicketLifecycleStateMachine`, `PurgeTicketStateMachine` |
+| **AWS Amplify Hosting** | Static React NGO & Operator dashboard hosting (`amplifyapp.com`) | `winter-helpline-dashboard` (`dashboard/amplify.jsonc`) |
 | **Amazon Bedrock** | Primary structured extractor (`amazon.nova-lite-v1:0`, blocked on account) | Invoked by `ExtractFunction` |
 | **CloudWatch Logs & SSM** | 7-day log retention (masked phone logs) and `SecureString` secrets | `*LogGroup`, `/winter-helpline/<stage>/*` |
 
@@ -99,12 +100,11 @@ AI proposes structured fields; deterministic Python rules and the human operator
 
 ## 6. What Is AWS and What Is Not
 
-- **Runs on AWS:** API Gateway, Cognito, 17 Lambda functions, 7 DynamoDB tables, S3, Transcribe, EventBridge, Amazon Location (`geo-places`), Step Functions, SSM Parameter Store, and CloudWatch.
+- **Runs on AWS:** API Gateway, Cognito, 17 Lambda functions, 7 DynamoDB tables, S3, Transcribe, EventBridge, Amazon Location (`geo-places`), Step Functions, SSM Parameter Store, CloudWatch, and **AWS Amplify Hosting** (`dashboard/`).
 - **Outside AWS:**
   - **Exotel (Trial):** PSTN telephony and call recording (`GET/POST /v1/hooks/exotel`).
   - **Groq API (`external_llm`):** Temporary external LLM fallback while Bedrock is blocked on this account. Receives text-only transcript/input and instructions (never phone numbers or ticket IDs, though spoken transcripts may contain names or places).
   - **OpenStreetMap:** Raster map tiles (`tile.openstreetmap.org`) in Flutter and the React Leaflet map.
-  - **Vercel:** Hosts the static React NGO & Operator dashboard (`dashboard/`).
 - **Amazon Bedrock Status:** Integrated as the primary extractor (`amazon.nova-lite-v1:0`) in `ExtractFunction`, but invocation is currently blocked on this Free Plan AWS account (`ValidationException` / Marketplace subscription check; AWS support case opened).
 
 ---

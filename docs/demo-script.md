@@ -7,7 +7,7 @@
    - Place a call to `<DEMO_LINE>`, hear the Hindi/English consent greeting, and state a blanket need at a Ludhiana landmark.
    - Show the call reaching `GET/POST /v1/hooks/exotel`, downloading MP3 to S3, running Amazon Transcribe (`hi-IN`/`en-IN`), extracting JSON, and running deterministic `TriageFunction` rules.
 3. **0:55 – 1:30 (Human-in-the-Loop Operator Console):**
-   - Open `https://winter-helpline-dashboard.vercel.app/operator` as `operator-demo@winterhelpline.example`.
+   - Open `https://winter-helpline-dashboard.amplify.app/operator` as `operator-demo@winterhelpline.example`.
    - Show the `unclear` bucket (e.g., a city-only `"Ludhiana City"` call held with `"approximate location: confirm exact spot with caller"`), edit the exact landmark, and click **Start Matching**.
 4. **1:30 – 2:10 (NGO Dashboard & Atomic Claim Race):**
    - Open two browser windows at `/ngo` (`ngo1-demo` and `ngo2-demo`).
