@@ -2,9 +2,9 @@
 
 1. **0:00 – 0:25 (Problem & Two Doors):**
    - Explain the winter gap: people without smartphones or mobile data cannot use an app.
-   - Show the Exotel virtual landline (`<DEMO_LINE>`) alongside the Flutter mobile/web app.
+   - Show the Exotel virtual landline (`0141-4946081`) alongside the Flutter mobile/web app.
 2. **0:25 – 0:55 (Phone Call -> AWS Pipeline):**
-   - Place a call to `<DEMO_LINE>`, hear the Hindi/English consent greeting, and state a blanket need at a Ludhiana landmark.
+   - Place a call to `0141-4946081`, speak a blanket need at a Ludhiana landmark to the operator, and hang up.
    - Show the call reaching `GET/POST /v1/hooks/exotel`, downloading MP3 to S3, running Amazon Transcribe (`hi-IN`/`en-IN`), extracting JSON, and running deterministic `TriageFunction` rules.
 3. **0:55 – 1:30 (Human-in-the-Loop Operator Console):**
    - Open `https://winter-helpline-dashboard.amplify.app/operator` as `operator-demo@winterhelpline.example`.

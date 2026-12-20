@@ -1,8 +1,8 @@
-# Android Phone Bridge Setup (Prototype Helpline Line)
+# Legacy Android Phone Bridge Setup (Superseded by Exotel `0141-4946081`)
 
-In the prototype, a spare Android phone acts as the helpline phone number. In production, this sits behind a toll-free number from a telecom partner or an NGO's existing helpline.
+> Note: The active prototype uses an Exotel trial virtual landline (`0141-4946081`) wired to `GET/POST /v1/hooks/exotel`. This Android Tasker/FolderSync bridge was an earlier fallback option.
 
-## 1. Missed-Call Webhook (Tasker or MacroDroid)
+## 1. Phone Webhook (Tasker or MacroDroid)
 1. **Trigger:** Phone → **Missed Call** (Any number).
 2. **Action:** HTTP Request (`POST`):
    - **URL:** `<API_URL>/v1/intake/missed-call`

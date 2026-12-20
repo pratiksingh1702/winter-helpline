@@ -5,7 +5,7 @@
 ## 1. Pipeline Stages
 
 1. **Intake (`IntakeFunction` / `RecordingIngestFunction`):**
-   - **Phone path:** Exotel answers with a greeting + recording notice, connects to the operator, and sends `GET/POST /v1/hooks/exotel`. `IntakeFunction` downloads the MP3 recording to `AudioBucket` (`inbox/recordings/...`) using Exotel credentials from SSM Parameter Store. Calls without a recording create a `NEEDS_DETAILS` ticket.
+   - **Phone path:** Exotel answers (`0141-4946081`), connects to the operator, and sends `GET/POST /v1/hooks/exotel`. `IntakeFunction` downloads the MP3 recording to `AudioBucket` (`uploads/{ticket_id}/audio.mp3`) using Exotel credentials from SSM Parameter Store. Calls without a recording create a `NEEDS_DETAILS` ticket.
    - **App path:** `POST /v1/public/tickets` accepts text/need/location or issues a presigned S3 PUT URL (`POST /v1/public/tickets/{id}/audio-url`) for `uploads/`.
 2. **Speech-to-Text (`TranscribeStartFunction` -> Amazon Transcribe -> `TranscribeDoneFunction`):**
    - S3 `ObjectCreated` triggers `TranscribeStartFunction`, which starts an Amazon Transcribe batch job (`hi-IN` / `en-IN`) writing JSON to `transcripts/`.
