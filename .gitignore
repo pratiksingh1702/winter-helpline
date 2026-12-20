@@ -1,4 +1,10 @@
 # Secrets & environment
+.env
+.env.local
+dashboard/.env
+dashboard/.env.*
+!dashboard/.env.example
+dashboard/dist/
 *.pem
 *.key
 *credentials*.json
