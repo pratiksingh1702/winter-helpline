@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './auth/AuthContext';
+import LandingPage from './pages/LandingPage';
 import NgoDashboard from './pages/NgoDashboard';
 import OperatorConsole from './pages/OperatorConsole';
 
@@ -71,6 +72,11 @@ function LoginPage() {
         <button className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
           {submitting ? 'Signing in...' : 'Sign In'}
         </button>
+        <div style={{ marginTop: 14, textAlign: 'center' }}>
+          <Link className="nav-link" to="/">
+            ← Back to Winter Helpline Home
+          </Link>
+        </div>
       </form>
     </div>
   );
@@ -119,6 +125,7 @@ export default function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route
               path="/ngo"
