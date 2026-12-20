@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import '../../application/auth_provider.dart';
+import '../../core/config/env.dart';
 import '../../core/location/location_helper.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/models/models.dart';
@@ -924,6 +925,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
                                               onTap: () => context.push(auth.isAuthenticated ? '/ngo' : '/ngo-login'),
                                             ),
                                           ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      InkWell(
+                                        onTap: () async {
+                                          await Clipboard.setData(const ClipboardData(text: Env.demoLineDial));
+                                          if (!context.mounted) return;
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(
+                                              content: Text('Dial ${Env.demoLineDial} (tel:${Env.demoLineDial})'),
+                                            ),
+                                          );
+                                        },
+                                        child: Text(
+                                          'No smartphone? Call ${Env.demoLineDisplay} • In an emergency, call 112',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: isDark ? Colors.white70 : AppTheme.slate,
+                                          ),
                                         ),
                                       ),
                                     ],

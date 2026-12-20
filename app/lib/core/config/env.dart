@@ -16,4 +16,6 @@ class Env {
     'AWS_REGION',
     defaultValue: 'ap-south-1',
   );
+  static const demoLineDisplay = '0141-4946081';
+  static const demoLineDial = '01414946081';
 }
