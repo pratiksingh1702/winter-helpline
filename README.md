@@ -6,9 +6,9 @@
 > No smartphone? Call **0141-4946081** (dial `01414946081` from mobile; demo line, answered by an operator during judging; normal call charges may apply). If nobody answers, no ticket is created. In an emergency, call **112** first.
 
 - **GitHub Repository:** [https://github.com/pratiksingh1702/winter-helpline](https://github.com/pratiksingh1702/winter-helpline)
-- **NGO & Operator Dashboard (AWS Amplify):** [https://winter-helpline-dashboard.amplify.app](https://winter-helpline-dashboard.amplify.app) *(demo credentials are in the hackathon submission form, not in this repo)*
+- **NGO & Operator Dashboard + Web Help Request (AWS Amplify):** [https://winter-helpline-dashboard.amplify.app](https://winter-helpline-dashboard.amplify.app) ([Request Help Form](https://winter-helpline-dashboard.amplify.app/request)) *(demo credentials are in the hackathon submission form, not in this repo)*
 - **Demo Video (< 3 min):** [https://youtu.be/tLDU-DHqz8I](https://youtu.be/tLDU-DHqz8I)
-- **Flutter App:** [app/](app/) *(run locally via `flutter run`; see Section 9)*
+- **Android APK (`arm64-v8a`, 18.3 MB):** [GitHub Release v1.0-submission](https://github.com/pratiksingh1702/winter-helpline/releases/tag/v1.0-submission) | Source: [app/](app/)
 - **Judge Quick Guide:** [docs/TRY_IT.md](docs/TRY_IT.md)
 
 ---
