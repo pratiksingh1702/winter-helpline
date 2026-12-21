@@ -944,7 +944,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> with Ticker
                                           style: TextStyle(
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.w600,
-                                            color: isDark ? Colors.white70 : AppTheme.slate,
+                                            color: Theme.of(context).textTheme.bodySmall?.color,
                                           ),
                                         ),
                                       ),
