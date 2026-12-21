@@ -10,8 +10,10 @@
 3. Hang up. Exotel sends the call recording to `GET/POST /v1/hooks/exotel`.
 4. **What to expect & timing:** Amazon Transcribe takes ~**8–11s** (`n = 5`, `docs/JUDGE_QA.md`), Groq extraction takes ~**1.8s** (`n = 15`), and clear in-area tickets appear in the NGO dashboard after the **10s** poll. If you only name a city (e.g., `"Ludhiana"`), it goes to the **Operator Console (`Unclear / Review`)** first.
 
-## 2. Try the Flutter App
-1. Run the Flutter app locally from [app/](../app/) (`flutter pub get && flutter run`).
+## 2. Try the Flutter App (Android APK or Source)
+1. **Fastest (Android `arm64-v8a`):** Download `app-arm64-v8a-release.apk` (18.3 MB) from [GitHub Releases (`v1.0-submission`)](https://github.com/pratiksingh1702/winter-helpline/releases/tag/v1.0-submission), install it on an Android phone (allow *Install unknown apps* if prompted), and open **Winter Helpline**.
+   - *(Or run from source in [app/](../app/) with `flutter pub get && flutter run`.)*
+2. **Or use the Web Request Form:** Open [https://winter-helpline-dashboard.amplify.app/request](https://winter-helpline-dashboard.amplify.app/request) in any browser.
 2. Tap **I Need Help**, pick a Ludhiana landmark (or use text/voice), and submit.
 3. The tracking screen polls every **8 seconds** and displays status updates plus the assigned helper's mobile number once an NGO marks `ARRANGED` or `RESOLVED`.
 

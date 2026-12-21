@@ -175,7 +175,15 @@ npm install
 npm run dev            # Local dev server (or npm run build)
 ```
 
-### Run Flutter App *(analyze/test verified; clean-checkout clone untested)*
+### Download & Use the Android APK (`arm64-v8a`)
+1. Download `app-arm64-v8a-release.apk` (18.3 MB) from [GitHub Releases (`v1.0-submission`)](https://github.com/pratiksingh1702/winter-helpline/releases/tag/v1.0-submission).
+2. On an `arm64-v8a` Android phone, open the downloaded `.apk` and allow **Install unknown apps** if prompted.
+3. Open **Winter Helpline** on the map-first home screen:
+   - Tap **I Need Help** to submit a text, voice, or GPS/pin-drop request and track status every 8 seconds.
+   - Tap **I Want to Help** to submit donor offers or join NGO campaigns, or **Pin on Map** to drop a temporary `NEED` / `HELP` pin.
+   - Tap **Track ID** to check an existing request, or **NGO Sign In** with the demo NGO credentials from the submission form.
+
+### Run Flutter App from Source *(analyze/test verified; clean-checkout clone untested)*
 ```bash
 cd app
 flutter pub get
