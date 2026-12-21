@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ENV } from './config/env';
 import LandingPage from './pages/LandingPage';
+import NeedHelpPage from './pages/NeedHelpPage';
 import NgoDashboard from './pages/NgoDashboard';
 import OperatorConsole from './pages/OperatorConsole';
 
@@ -147,6 +148,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/request" element={<NeedHelpPage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route
               path="/ngo"

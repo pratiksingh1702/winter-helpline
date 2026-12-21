@@ -74,6 +74,9 @@ export default function LandingPage() {
             <a className="nav-link" href="#architecture">
               AWS Stack
             </a>
+            <Link className="btn btn-secondary" to="/request">
+              I Need Help
+            </Link>
             <Link className="btn btn-primary" to={portalPath}>
               {portalLabel}
             </Link>
@@ -94,12 +97,12 @@ export default function LandingPage() {
               atomic claim locking, and human-in-the-loop safety checks.
             </p>
             <div className="hero-actions">
-              <Link className="btn btn-primary btn-lg" to={portalPath}>
+              <Link className="btn btn-primary btn-lg" to="/request">
+                I Need Help (Web Form)
+              </Link>
+              <Link className="btn btn-secondary btn-lg" to={portalPath}>
                 {portalLabel}
               </Link>
-              <a className="btn btn-secondary btn-lg" href="#how-it-works">
-                See the 6-step flow
-              </a>
             </div>
             <p className="hero-note">
               No smartphone? Call <a href={`tel:${ENV.demoLineDial}`}><strong>{ENV.demoLineDisplay}</strong></a> • In an emergency, call <strong>112</strong> • Seeded NGOs are fictional <code>DEMO DATA</code>.
